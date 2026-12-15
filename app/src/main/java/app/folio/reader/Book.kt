@@ -1,0 +1,138 @@
+package app.folio.reader
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Size
+import java.text.BreakIterator
+import java.util.Locale
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.publication.services.coverFitting
+import org.readium.r2.shared.util.AbsoluteUrl
+import org.readium.r2.shared.util.asset.AssetRetriever
+import org.readium.r2.shared.util.format.Specification
+import org.readium.r2.shared.util.getOrElse
+import org.readium.r2.shared.util.http.DefaultHttpClient
+import org.readium.r2.streamer.PublicationOpener
+import org.readium.r2.streamer.parser.epub.EpubParser
+
+internal data class Book(
+    val title: String,
+    val author: String,
+    val chapters: List<Chapter>,
+    val cover: Bitmap? = null,
+    val id: String = UUID.randomUUID().toString(),
+)
+
+internal data class Chapter(val title: String, val passages: List<Passage>)
+internal data class Passage(val text: String, val pauseMs: Int)
+
+internal suspend fun openBook(context: Context, uri: Uri): Book = withContext(Dispatchers.IO) {
+    val client = DefaultHttpClient()
+    val retriever = AssetRetriever(context.contentResolver, client)
+    val url = AbsoluteUrl(uri.toString()) ?: error("This file could not be opened.")
+    val asset = retriever.retrieve(url).getOrElse { error("This file could not be read.") }
+    if (!asset.format.conformsTo(Specification.Epub)) {
+        asset.close()
+        error("Choose a DRM-free EPUB file.")
+    }
+    val publication = PublicationOpener(EpubParser(client)).open(asset, allowUserInteraction = false)
+        .getOrElse {
+            asset.close()
+            error("This EPUB could not be opened. Check that it is DRM-free.")
+        }
+    try {
+        val titles = mutableMapOf<String, String>()
+        fun collect(links: List<Link>) {
+            for (link in links) {
+                link.title?.takeIf { it.isNotBlank() }?.let {
+                    titles.putIfAbsent(link.href.toString().substringBefore('#'), it)
+                }
+                collect(link.children)
+            }
+        }
+        collect(publication.tableOfContents)
+        val chapters = publication.readingOrder.mapNotNull { link ->
+            val bytes = publication.get(link)?.read()?.getOrElse { return@mapNotNull null }
+                ?: return@mapNotNull null
+            val document = bytes.inputStream().use { Jsoup.parse(it, null, "") }
+            val body = document.body()
+            body.select("script, style, nav, [hidden], [aria-hidden=true], [role=doc-noteref], " +
+                "[role=doc-footnote], [epub:type=noteref], [epub:type=footnote]").remove()
+            val heading = body.selectFirst("h1,h2,h3")?.text()
+            val paragraphs = body.select("p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,div,section")
+                .filter { block -> block.children().none { it.isBlock } }
+                .map(Element::text)
+                .ifEmpty { listOf(body.text()) }
+            val passages = paragraphs.flatMap(::narrationPassages)
+            if (passages.isEmpty()) return@mapNotNull null
+            val title = titles[link.href.toString()] ?: link.title ?: heading
+            title to passages
+        }.mapIndexed { index, (title, passages) -> Chapter(title.orEmpty().ifBlank { "Section ${index + 1}" }, passages) }
+        require(chapters.isNotEmpty()) { "No readable text was found in this EPUB." }
+        Book(
+            publication.metadata.title.orEmpty().ifBlank { "Untitled book" },
+            publication.metadata.authors.joinToString(", ") { it.name }.ifBlank { "Unknown author" },
+            chapters,
+            publication.coverFitting(Size(900, 900)),
+        )
+    } finally {
+        publication.close()
+    }
+}
+
+internal fun narrationPassages(paragraph: String): List<Passage> {
+    val text = paragraph.replace("\u00ad", "").replace(Regex("[\\s\\u00a0]+"), " ").trim()
+    if (text.isEmpty()) return emptyList()
+    if (text.matches(Regex("[*·•—–_\\s]+"))) return listOf(Passage("", 900))
+    val limit = 290
+    val chunks = mutableListOf<String>()
+    val sentences = BreakIterator.getSentenceInstance(Locale.US).apply { setText(text) }
+    var start = sentences.first()
+    var end = sentences.next()
+    var pending = ""
+    while (end != BreakIterator.DONE) {
+        var sentence = text.substring(start, end).trim()
+        if (pending.isNotEmpty() && pending.length + sentence.length + 1 > limit) {
+            chunks += pending
+            pending = ""
+        }
+        while (sentence.length > limit) {
+            val boundary = sentence.lastIndexOf(' ', limit).takeIf { it > 0 } ?: limit
+            chunks += sentence.take(boundary).trim()
+            sentence = sentence.drop(boundary).trim()
+        }
+        pending = listOf(pending, sentence).filter(String::isNotBlank).joinToString(" ")
+        start = end
+        end = sentences.next()
+    }
+    if (pending.isNotEmpty()) chunks += pending
+    return chunks.mapIndexed { index, part -> Passage(part, if (index == chunks.lastIndex) 330 else 65) }
+}
+
+internal val sampleBook = Book(
+    "The Lantern at Low Tide",
+    "A Folio original",
+    listOf(
+        Chapter("The Light Across the Water", listOf(
+            "The harbor was empty at that hour. A pale strip of moon lay across the water, and the tide, which had been climbing all evening, had finally begun to turn.",
+            "Mara stopped at the end of the pier. Across the inlet, in the empty lighthouse, someone had lit a lantern.",
+            "“It hasn't burned in years,” said Elias.",
+            "She hadn't heard him come down the steps. His coat was wet at the shoulders, and he was holding two cups of tea as though this were an afternoon like any other.",
+            "“Then I suppose,” she said, taking the warmer cup, “someone has been waiting a very long time.”",
+            "For a while they watched in silence. The lantern didn't blink or swing. It shone steadily through the rain, small and gold, as if the dark around it had simply forgotten how to close.",
+        ).flatMap(::narrationPassages)),
+        Chapter("A Quiet Crossing", listOf(
+            "By morning, the storm had moved inland. The two of them walked to the slipway, where a green boat rocked gently against its line.",
+            "Elias handed her the oars. “If anyone asks,” he said, “we went out to check the nets.”",
+            "“And if no one asks?”",
+            "He looked across the brightening water. “Then we can take our time.”",
+        ).flatMap(::narrationPassages)),
+    ),
+    id = "sample",
+)

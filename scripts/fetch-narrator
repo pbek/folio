@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+destination="$1"
+mkdir -p "$destination"
+work="$(mktemp -d "$destination/.fetch.XXXXXX")"
+trap 'rm -rf -- "$work"' EXIT
+upstream=https://github.com/k2-fsa/sherpa-onnx/releases/download
+
+fetch() {
+  local release="$1" name="$2" digest="$3"
+  curl --fail --silent --show-error --location --retry 2 "$upstream/$release/$name" -o "$work/$name"
+  printf '%s  %s\n' "$digest" "$work/$name" | sha256sum --check --status
+}
+
+aar=sherpa-onnx-1.13.8.aar
+model=kokoro-multi-lang-v1_0
+fetch v1.13.8 "$aar" 633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96
+fetch tts-models "$model.tar.bz2" 60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4
+tar -xjf "$work/$model.tar.bz2" -C "$work"
+mkdir -p "$destination/assets/kokoro"
+for item in LICENSE model.onnx voices.bin tokens.txt lexicon-us-en.txt espeak-ng-data; do
+  cp -R "$work/$model/$item" "$destination/assets/kokoro/"
+done
+mv "$work/$aar" "$destination/"

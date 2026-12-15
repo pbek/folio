@@ -1,0 +1,8 @@
+/.devenv/
+/.direnv/
+/.gradle/
+/.kotlin/
+/.android/
+/.idea/
+/local.properties
+**/build/
