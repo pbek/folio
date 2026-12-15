@@ -44,12 +44,12 @@ bookmark.
 
 ## Calibre-Web
 
-Tap **Browse Calibre-Web** to browse or search the OPDS catalog and download an
-EPUB into Folio. The default server is `http://home01.lan:8070/`. To change it,
-tap **Server** in the catalog and enter the Calibre-Web base URL (or the full
-OPDS URL). The device must be able to reach the server, and Calibre-Web must
-allow guest OPDS browsing and downloads. Use plain HTTP only on a trusted
-network; HTTPS is also supported.
+Open **Book sources** to import an EPUB from your device or set up a
+**Calibre-Web** catalog. No server is configured by default. Enter your server’s
+base URL (or full OPDS URL) to browse, search, and download EPUBs. Use **Server**
+in the catalog to change or remove the saved address. The device must be able
+to reach the server, and Calibre-Web must allow guest OPDS browsing and
+downloads. Use plain HTTP only on a trusted network; HTTPS is also supported.
 
 ## Verify
 

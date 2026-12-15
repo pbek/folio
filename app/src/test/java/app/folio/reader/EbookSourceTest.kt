@@ -6,10 +6,11 @@ import org.junit.Test
 
 class EbookSourceTest {
     @Test fun `server URL accepts reverse proxy paths and full OPDS URLs`() {
-        assertEquals("http://home01.lan:8070/opds", CalibreWebSource(DEFAULT_CALIBRE_URL).root.toString())
+        assertEquals("http://library.example:8080/opds", CalibreWebSource("http://library.example:8080").root.toString())
         assertEquals("https://library.lan/calibre/opds", CalibreWebSource("https://library.lan/calibre/").root.toString())
         assertEquals("https://library.lan/calibre/opds/", CalibreWebSource("https://library.lan/calibre/opds/").root.toString())
         assertThrows(IllegalArgumentException::class.java) { CalibreWebSource("http://user:pass@library.lan") }
+        assertThrows(IllegalArgumentException::class.java) { CalibreWebSource("") }
     }
 
     @Test fun `OPDS sections downloads pagination and search stay on configured origin`() {

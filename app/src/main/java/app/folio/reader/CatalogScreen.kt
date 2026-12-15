@@ -1,6 +1,5 @@
 package app.folio.reader
 
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,12 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.net.URI
@@ -27,23 +24,21 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun CatalogScreen(
+    url: String,
     close: () -> Unit,
+    editServer: () -> Unit,
     importBook: suspend (EbookSource, CatalogEntry) -> Book,
     openBook: (Book) -> Unit,
 ) {
-    val context = LocalContext.current
-    val preferences = remember(context) { context.getSharedPreferences("ebookSources", Context.MODE_PRIVATE) }
-    var url by rememberSaveable { mutableStateOf(preferences.getString("calibreWeb", DEFAULT_CALIBRE_URL)!!) }
     val source = remember(url) { CalibreWebSource(url) }
     var history by remember(source) { mutableStateOf(listOf(source.root)) }
     val location = history.last()
     var page by remember(source, location) { mutableStateOf<CatalogPage?>(null) }
     var searchTemplate by remember(source) { mutableStateOf<String?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable(url) { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
     var failure by remember(source, location) { mutableStateOf<String?>(null) }
     var downloading by remember { mutableStateOf(false) }
-    var configuring by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -58,7 +53,7 @@ internal fun CatalogScreen(
         CatalogPage(emptyList(), null, searchTemplate).searchUrl(query.trim())?.let(::visit)
         keyboard?.hide()
     }
-    BackHandler(!configuring) { if (!downloading) back() }
+    BackHandler { if (!downloading) back() }
 
     LaunchedEffect(source, location, revision) {
         failure = null
@@ -79,7 +74,7 @@ internal fun CatalogScreen(
                     TextButton(::back, enabled = !downloading) { Text("Back") }
                     Text("Calibre-Web", style = MaterialTheme.typography.headlineSmall,
                         fontFamily = FontFamily.Serif, modifier = Modifier.weight(1f))
-                    TextButton({ configuring = true }, enabled = !downloading) { Text("Server") }
+                    TextButton(editServer, enabled = !downloading) { Text("Server") }
                 }
                 Text(source.root.host, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 12.dp, bottom = 12.dp))
@@ -141,36 +136,6 @@ internal fun CatalogScreen(
                 }
             }
         }
-    }
-    if (configuring) {
-        var draft by rememberSaveable { mutableStateOf(url) }
-        var invalid by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { configuring = false }, title = { Text("Calibre-Web server") },
-            text = {
-                Column {
-                    Text("Enter your server URL. Plain HTTP is unencrypted; use it only on a trusted network.")
-                    OutlinedTextField(draft, { draft = it; invalid = null },
-                        modifier = Modifier.padding(top = 12.dp), label = { Text("Server URL") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        singleLine = true, isError = invalid != null,
-                        supportingText = invalid?.let { { Text(it) } })
-                }
-            },
-            confirmButton = {
-                TextButton({
-                    try {
-                        CalibreWebSource(draft)
-                        url = draft.trim()
-                        preferences.edit().putString("calibreWeb", url).apply()
-                        configuring = false
-                    } catch (error: IllegalArgumentException) {
-                        invalid = error.message
-                    }
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton({ configuring = false }) { Text("Cancel") } },
-        )
     }
 }
 

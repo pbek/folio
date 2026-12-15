@@ -25,8 +25,6 @@ internal data class CatalogPage(val entries: List<CatalogEntry>, val next: URI?,
     }
 }
 
-internal const val DEFAULT_CALIBRE_URL = "http://home01.lan:8070/"
-
 internal class CalibreWebSource(url: String) : EbookSource {
     private val server = parseServer(url)
     override val root: URI = if (server.path.trimEnd('/').endsWith("/opds")) server
@@ -96,7 +94,7 @@ private fun parseServer(value: String): URI {
     require(uri != null && uri.scheme in listOf("http", "https") && uri.host != null &&
         uri.userInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
         (uri.port == -1 || uri.port in 1..65535)) {
-        "Enter a Calibre-Web URL such as $DEFAULT_CALIBRE_URL"
+        "Enter a full server URL starting with http:// or https://."
     }
     return uri
 }

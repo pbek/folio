@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         var loading by remember { mutableStateOf(book == null) }
         var importError by remember { mutableStateOf<String?>(null) }
-        var catalogOpen by rememberSaveable { mutableStateOf(false) }
+        var sourcesOpen by rememberSaveable { mutableStateOf(false) }
         fun showBook(value: Book) {
             books.select(value)
             ListeningRoom.book.value = value
@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) scope.launch {
+                sourcesOpen = false
                 loading = true
                 importError = null
                 try {
@@ -118,14 +119,15 @@ class MainActivity : ComponentActivity() {
             }
         }
         val open: () -> Unit = { picker.launch(arrayOf("application/epub+zip", "application/octet-stream")) }
-        if (catalogOpen) {
-            CatalogScreen(
-                close = { catalogOpen = false },
+        if (sourcesOpen) {
+            BookSourcesScreen(
+                close = { sourcesOpen = false },
+                openFile = open,
                 importBook = { source, entry -> books.import { source.download(entry) } },
                 openBook = { value ->
                     importError = null
                     showBook(value)
-                    catalogOpen = false
+                    sourcesOpen = false
                 },
             )
             return
@@ -142,13 +144,12 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.width(9.dp))
                         Text("Folio", color = Paper, fontSize = 29.sp, fontFamily = FontFamily.Serif)
                         Spacer(Modifier.weight(1f))
-                        if (book != null) OutlinedButton(open, enabled = !loading) { Text("Open EPUB") }
+                        if (book != null) OutlinedButton({ sourcesOpen = true }, enabled = !loading) {
+                            Text("Book sources")
+                        }
                         else Tag("OFFLINE AUDIOBOOKS")
                     }
                     Spacer(Modifier.height(10.dp))
-                    OutlinedButton({ catalogOpen = true }, enabled = !loading,
-                        modifier = Modifier.fillMaxWidth()) { Text("Browse Calibre-Web") }
-                    Spacer(Modifier.height(12.dp))
                     val current = book
                     if (current == null) {
                         Artwork(null, Modifier.widthIn(max = 322.dp).fillMaxWidth().aspectRatio(1.15f))
@@ -159,8 +160,9 @@ class MainActivity : ComponentActivity() {
                         Text("Turn a DRM-free EPUB into an audiobook. Narration stays on your device.",
                             color = Muted, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center,
                             modifier = Modifier.widthIn(max = 300.dp).padding(top = 14.dp, bottom = 23.dp))
-                        Button(open, enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                            Text(if (loading) "Opening book…" else "Open an EPUB", fontWeight = FontWeight.SemiBold)
+                        Button({ sourcesOpen = true }, enabled = !loading,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                            Text(if (loading) "Opening book…" else "Choose a book source", fontWeight = FontWeight.SemiBold)
                         }
                         TextButton(onClick = { importError = null; showBook(sampleBook) }, enabled = !loading) {
                             Text("Try the sample book")
