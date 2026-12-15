@@ -6,7 +6,6 @@ import android.net.Uri
 import android.util.Size
 import java.text.BreakIterator
 import java.util.Locale
-import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
@@ -26,13 +25,15 @@ internal data class Book(
     val author: String,
     val chapters: List<Chapter>,
     val cover: Bitmap? = null,
-    val id: String = UUID.randomUUID().toString(),
-)
+    val id: String,
+) {
+    val timeline = BookTimeline(chapters.map { it.passages.size })
+}
 
 internal data class Chapter(val title: String, val passages: List<Passage>)
 internal data class Passage(val text: String, val pauseMs: Int)
 
-internal suspend fun openBook(context: Context, uri: Uri): Book = withContext(Dispatchers.IO) {
+internal suspend fun openBook(context: Context, uri: Uri, id: String): Book = withContext(Dispatchers.IO) {
     val client = DefaultHttpClient()
     val retriever = AssetRetriever(context.contentResolver, client)
     val url = AbsoluteUrl(uri.toString()) ?: error("This file could not be opened.")
@@ -80,6 +81,7 @@ internal suspend fun openBook(context: Context, uri: Uri): Book = withContext(Di
             publication.metadata.authors.joinToString(", ") { it.name }.ifBlank { "Unknown author" },
             chapters,
             publication.coverFitting(Size(900, 900)),
+            id,
         )
     } finally {
         publication.close()

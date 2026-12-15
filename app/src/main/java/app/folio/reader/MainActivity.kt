@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,8 @@ private val Muted = Color(0xFFB8B7C4)
 private val Gold = Color(0xFFEFC294)
 
 class MainActivity : ComponentActivity() {
+    private val books by lazy { BookStorage(applicationContext) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val transparent = android.graphics.Color.TRANSPARENT
@@ -74,18 +77,35 @@ class MainActivity : ComponentActivity() {
         val book by ListeningRoom.book.collectAsState()
         val playback by ListeningRoom.playback.collectAsState()
         val scope = rememberCoroutineScope()
-        var loading by remember { mutableStateOf(false) }
+        var loading by remember { mutableStateOf(book == null) }
         var importError by remember { mutableStateOf<String?>(null) }
+        var catalogOpen by rememberSaveable { mutableStateOf(false) }
         fun showBook(value: Book) {
+            books.select(value)
             ListeningRoom.book.value = value
             ListeningRoom.send(this, "open")
+        }
+        LaunchedEffect(Unit) {
+            try {
+                if (ListeningRoom.book.value == null) {
+                    val restored = books.restore()
+                    if (restored != null && ListeningRoom.book.value == null) showBook(restored)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                android.util.Log.w("Folio", "Book restore failed", failure)
+                importError = "Couldn't reopen the last book. You can import it again."
+            } finally {
+                loading = false
+            }
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) scope.launch {
                 loading = true
                 importError = null
                 try {
-                    showBook(openBook(applicationContext, uri))
+                    showBook(books.import(uri))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
@@ -98,6 +118,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         val open: () -> Unit = { picker.launch(arrayOf("application/epub+zip", "application/octet-stream")) }
+        if (catalogOpen) {
+            CatalogScreen(
+                close = { catalogOpen = false },
+                importBook = { source, entry -> books.import { source.download(entry) } },
+                openBook = { value ->
+                    importError = null
+                    showBook(value)
+                    catalogOpen = false
+                },
+            )
+            return
+        }
         Surface(color = Ink, modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF292234), Ink, Ink)))) {
                 Column(
@@ -114,6 +146,9 @@ class MainActivity : ComponentActivity() {
                         else Tag("OFFLINE AUDIOBOOKS")
                     }
                     Spacer(Modifier.height(10.dp))
+                    OutlinedButton({ catalogOpen = true }, enabled = !loading,
+                        modifier = Modifier.fillMaxWidth()) { Text("Browse Calibre-Web") }
+                    Spacer(Modifier.height(12.dp))
                     val current = book
                     if (current == null) {
                         Artwork(null, Modifier.widthIn(max = 322.dp).fillMaxWidth().aspectRatio(1.15f))
@@ -168,7 +203,7 @@ private fun BookPlayer(book: Book, state: Playback, send: (String, Int) -> Unit)
             Text("Chapter ${chapterIndex + 1} of ${book.chapters.size}", color = Muted, fontSize = 12.sp)
             Text(when {
                 state.waiting -> "Preparing audio…"
-                state.finished -> "Chapter finished"
+                state.finished -> "Book finished"
                 state.playing -> "Playing offline"
                 else -> "Offline narration"
             }, color = Muted, fontSize = 12.sp)
@@ -189,7 +224,8 @@ private fun BookPlayer(book: Book, state: Playback, send: (String, Int) -> Unit)
                     CircularProgressIndicator(Modifier.size(23.dp).semantics { contentDescription = "Pause narration" },
                         color = Ink, strokeWidth = 2.dp)
                 } else {
-                    Transport(if (state.playing) "Pause narration" else "Play narration", if (state.playing) "pause" else "play", Ink)
+                    Transport(if (state.playRequested) "Pause narration" else "Play narration",
+                        if (state.playRequested) "pause" else "play", Ink)
                 }
             }
             Spacer(Modifier.width(13.dp))
@@ -197,8 +233,20 @@ private fun BookPlayer(book: Book, state: Playback, send: (String, Int) -> Unit)
                 Transport("Next chapter", "next", if (chapterIndex < book.chapters.lastIndex) Paper else Muted.copy(alpha = 0.45f))
             }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { send("skip", -1) }, enabled = state.canSkipBack) {
+                Text("Back a passage")
+            }
+            TextButton(onClick = { send("skip", 1) }, enabled = state.canSkipForward) {
+                Text("Skip passage")
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Heart · English (US)", color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text("Heart · English (US)", color = Muted, fontSize = 13.sp)
+                Text("Passage ${state.passage.coerceIn(chapter.passages.indices) + 1} of ${chapter.passages.size}",
+                    color = Muted, fontSize = 12.sp)
+            }
             TextButton(onClick = { send("speed", 0) }) {
                 Text(String.format(Locale.US, "%.2f×", state.speed), modifier = Modifier.semantics {
                     contentDescription = "Playback speed ${state.speed}; tap to change"

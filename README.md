@@ -2,8 +2,8 @@
 
 Folio turns a DRM-free EPUB into a single-narrator audiobook. It uses Readium for
 EPUB metadata and reading order, and **Kokoro-82M v1.0 (FP32), Heart (`af_heart`)**
-through sherpa-onnx for local American English narration. The Android app does
-not request Internet access.
+through sherpa-onnx for local American English narration. Network access is
+only needed to browse and download from an ebook source.
 
 ## Build and run
 
@@ -30,17 +30,34 @@ quality or reliability for a smaller APK.
 
 ## Listen
 
-Open a DRM-free EPUB or try the built-in sample. Choose a chapter and press
-play. Folio generates short passages ahead of playback, preserves pauses at
-paragraph and scene breaks, and provides Android media controls for listening
-with the screen off. This demo keeps one open book at a time and does not
-persist the library or progress across process death.
+Open a DRM-free EPUB or try the built-in sample and press play. Folio plays
+through the whole book, generating upcoming passages first and using spare
+synthesis time to prepare the next chapter. It preserves pauses at paragraph
+and scene breaks. A slow device can still run out of prepared audio.
 
-`just test` checks passage splitting. `just test-deploy-device` tests the ADB
-selector with fake devices. For a device smoke test, listen to ten
-minutes of a dialogue-heavy EPUB in airplane mode, including with the screen
-locked. Check that the narrator starts, keeps up between paragraphs, and can
-pause and resume from Android media controls.
+Use **Back a passage** or **Skip passage** to move within the text, or choose a
+chapter to jump to its start. Android media controls and Bluetooth media
+buttons can play/pause and skip passages during a listening session. Folio
+keeps an offline copy of imported EPUBs and reopens the last book at its
+saved passage and time offset. Reimporting an identical EPUB reuses its
+bookmark.
+
+## Calibre-Web
+
+Tap **Browse Calibre-Web** to browse or search the OPDS catalog and download an
+EPUB into Folio. The default server is `http://home01.lan:8070/`. To change it,
+tap **Server** in the catalog and enter the Calibre-Web base URL (or the full
+OPDS URL). The device must be able to reach the server, and Calibre-Web must
+allow guest OPDS browsing and downloads. Use plain HTTP only on a trusted
+network; HTTPS is also supported.
+
+## Verify
+
+`just check` runs the unit tests, Android lint, and the debug build, plus the
+ADB device-selector tests. For a device smoke test, open a multi-chapter EPUB
+and listen in airplane mode with the screen locked. Check that playback moves
+into the next chapter, pause and skip from a paired headset, then relaunch
+Folio and confirm it resumes at the saved position.
 
 Model and runtime: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M),
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
