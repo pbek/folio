@@ -35,13 +35,24 @@ private val word = Regex("[\\p{L}\\p{N}]+(?:[’'][\\p{L}\\p{N}]+)*")
 internal data class Chapter(val title: String, val passages: List<Passage>) {
     private val wordStarts = passages.runningFold(0) { total, passage -> total + word.findAll(passage.text).count() }
     val words = wordStarts.last()
+    val readingParagraphs: List<IntRange> by lazy {
+        buildList {
+            var start = 0
+            for ((index, passage) in passages.withIndex()) {
+                if (passage.endsParagraph || index == passages.lastIndex) {
+                    add(start..index)
+                    start = index + 1
+                }
+            }
+        }
+    }
 
     fun wordsThrough(passage: Int, fraction: Float): Int {
         val index = passage.coerceIn(passages.indices)
         return wordStarts[index] + ((wordStarts[index + 1] - wordStarts[index]) * fraction.coerceIn(0f, 1f)).toInt()
     }
 }
-internal data class Passage(val text: String, val pauseMs: Int)
+internal data class Passage(val text: String, val pauseMs: Int, val endsParagraph: Boolean = true)
 
 internal suspend fun openBook(context: Context, uri: Uri, id: String): Book = withContext(Dispatchers.IO) {
     val client = DefaultHttpClient()
@@ -124,7 +135,10 @@ internal fun narrationPassages(paragraph: String): List<Passage> {
         end = sentences.next()
     }
     if (pending.isNotEmpty()) chunks += pending
-    return chunks.mapIndexed { index, part -> Passage(part, if (index == chunks.lastIndex) 330 else 65) }
+    return chunks.mapIndexed { index, part ->
+        val last = index == chunks.lastIndex
+        Passage(part, if (last) 330 else 65, endsParagraph = last)
+    }
 }
 
 internal val sampleBook = Book(

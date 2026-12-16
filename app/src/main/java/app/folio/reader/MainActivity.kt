@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
         var importError by remember { mutableStateOf<String?>(null) }
         var sourcesOpen by rememberSaveable { mutableStateOf(false) }
         var libraryOpen by rememberSaveable { mutableStateOf(false) }
+        var readerOpen by rememberSaveable { mutableStateOf(false) }
         fun showBook(value: Book) {
             books.select(value)
             ListeningRoom.book.value = value
@@ -146,6 +147,14 @@ class MainActivity : ComponentActivity() {
             )
             return
         }
+        val readingBook = book
+        if (readerOpen && readingBook != null) {
+            key(readingBook.id) {
+                ReaderScreen(readingBook, playback, close = { readerOpen = false },
+                    toggle = { ListeningRoom.send(this, "toggle") })
+            }
+            return
+        }
         Surface(color = Ink, modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF292234), Ink, Ink)))) {
                 Column(
@@ -179,7 +188,8 @@ class MainActivity : ComponentActivity() {
                             Text("Try the sample book")
                         }
                     } else {
-                        BookPlayer(current, playback, { action, index -> ListeningRoom.send(this@MainActivity, action, index) })
+                        BookPlayer(current, playback, read = { readerOpen = true },
+                            send = { action, index -> ListeningRoom.send(this@MainActivity, action, index) })
                     }
                     importError?.let { ErrorCard(it) }
                     if (current != null && loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 14.dp))
@@ -191,7 +201,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BookPlayer(book: Book, state: Playback, send: (String, Int) -> Unit) {
+private fun BookPlayer(book: Book, state: Playback, read: () -> Unit, send: (String, Int) -> Unit) {
     val chapterIndex = state.chapter.coerceIn(book.chapters.indices)
     val chapter = book.chapters[chapterIndex]
     val number = remember { NumberFormat.getIntegerInstance() }
@@ -273,6 +283,9 @@ private fun BookPlayer(book: Book, state: Playback, send: (String, Int) -> Unit)
         }
     }
     state.error?.let { ErrorCard(it) }
+    OutlinedButton(read, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text("Read along")
+    }
     Spacer(Modifier.height(24.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Chapters", titleStyle(25), modifier = Modifier.weight(1f).semantics { heading() })

@@ -63,6 +63,9 @@ as fast as you listen, can still need a moment to catch up.
 Use **Back a passage** or **Skip passage** to move within the text, or choose a
 chapter to jump to its start. The player shows each chapter's word count and
 estimates how many words you've heard from the current audio position.
+Tap **Read along** to open the chapter text at the current passage. The reader
+highlights the narrated text and follows playback; use **Free scroll** to
+browse without moving your listening bookmark.
 Playback and synthesis continue while you use another app or lock the
 screen. Use Android's media player or Bluetooth media buttons to play,
 pause, or skip passages.
