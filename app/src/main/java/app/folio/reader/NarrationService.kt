@@ -1,9 +1,9 @@
 package app.folio.reader
 
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.PowerManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -23,6 +23,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +46,7 @@ internal data class Playback(
     val canSkipBack: Boolean = false,
     val canSkipForward: Boolean = false,
     val speed: Float = 1f,
+    val passageProgress: Float = 0f,
     val error: String? = null,
 )
 
@@ -135,16 +137,23 @@ class NarrationService : MediaSessionService() {
     private var completed = false
     private var next = 0
     private var first = 0
-    private val rendered = mutableSetOf<Int>()
+    private val rendered = linkedSetOf<Int>()
+    private val failed = mutableSetOf<Int>()
     private var generation: Job? = null
     private var directory: File? = null
     private var error: String? = null
     private var cuttingOver = false
     private var persisted: Pair<String, BookPosition>? = null
+    private lateinit var notifications: NarrationNotification
+    private lateinit var synthesisWakeLock: PowerManager.WakeLock
 
     override fun onCreate() {
         super.onCreate()
         storage = BookStorage(applicationContext)
+        synthesisWakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:narration").apply {
+                setReferenceCounted(false)
+            }
         val staleAudio = File(cacheDir, "narration").listFiles().orEmpty()
         scope.launch(Dispatchers.IO) { staleAudio.forEach { it.deleteRecursively() } }
         player = ExoPlayer.Builder(this).build().apply {
@@ -158,10 +167,9 @@ class NarrationService : MediaSessionService() {
                 override fun onEvents(player: Player, events: Player.Events) {
                     if (cuttingOver) return
                     trimQueue()
-                    publish()
+                    maintainQueue()
                     if (events.containsAny(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAY_WHEN_READY_CHANGED,
-                            Player.EVENT_PLAYBACK_STATE_CHANGED)) save()
-                    fillQueue()
+                             Player.EVENT_PLAYBACK_STATE_CHANGED)) save()
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
@@ -171,10 +179,9 @@ class NarrationService : MediaSessionService() {
                 }
             })
         }
-        val openApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val controls = object : ForwardingPlayer(player) {
             override fun play() = resumeNarration()
+            override fun stop() = player.pause()
             override fun setPlayWhenReady(playWhenReady: Boolean) {
                 if (playWhenReady) resumeNarration() else pause()
             }
@@ -188,11 +195,14 @@ class NarrationService : MediaSessionService() {
                 .build()
             override fun isCommandAvailable(command: Int) = getAvailableCommands().contains(command)
         }
-        session = MediaSession.Builder(this, controls).setSessionActivity(openApp).build()
+        notifications = NarrationNotification(this)
+        session = MediaSession.Builder(this, controls).setSessionActivity(notifications.openApp).build()
+        addSession(session)
         scope.launch {
             while (isActive) {
-                delay(3_000)
-                save()
+                delay(1_000)
+                if (player.isPlaying) publish()
+                if (player.playWhenReady) save()
             }
         }
     }
@@ -220,8 +230,17 @@ class NarrationService : MediaSessionService() {
         return START_NOT_STICKY
     }
 
-    private fun clearQueue() {
-        cuttingOver = true
+    // Media3's default foreground decision requires READY or BUFFERING. We also need
+    // foreground while the first WAV is being generated or the local playlist runs dry.
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) = Unit
+
+    override fun isPlaybackOngoing(): Boolean = notifications.foreground
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!isPlaybackOngoing()) stopSelf()
+    }
+
+    private fun discardAudio() {
         val previous = generation
         previous?.cancel()
         generation = null
@@ -231,25 +250,35 @@ class NarrationService : MediaSessionService() {
             previous?.join()
             oldDir?.deleteRecursively()
         }
+        rendered.clear()
+        failed.clear()
+    }
+
+    private fun resetPlayer(index: Int, offset: Long, finished: Boolean) {
         player.pause()
         player.stop()
         player.clearMediaItems()
-        rendered.clear()
+        cursor = index
+        offsetMs = offset
+        completed = finished
+        first = index
+        next = index
         error = null
-        cuttingOver = false
     }
 
     private fun openSelection() {
         val current = ListeningRoom.book.value ?: return
+        if (book?.id == current.id) return
         save()
         val position = storage.position(current)
-        clearQueue()
+        cuttingOver = true
+        discardAudio()
         book = current
-        cursor = current.timeline.index(position)
-        offsetMs = position.offsetMs
-        completed = position.finished
+        resetPlayer(current.timeline.index(position), position.offsetMs, position.finished)
+        directory = File(cacheDir, "narration/${UUID.randomUUID()}").apply { mkdirs() }
         persisted = current.id to position
-        publish()
+        cuttingOver = false
+        maintainQueue()
     }
 
     private fun selectChapter(chapter: Int) {
@@ -270,8 +299,8 @@ class NarrationService : MediaSessionService() {
             target in first until next && player.mediaItemCount > 0
         ) {
             player.seekToDefaultPosition(target - first)
-            player.playWhenReady = autoplay
-            publish()
+            if (autoplay) requestPlayback() else player.pause()
+            maintainQueue()
             save()
         } else {
             startAt(target, 0, autoplay)
@@ -283,29 +312,36 @@ class NarrationService : MediaSessionService() {
         if (book == null) return
         when {
             isFinished() -> startAt(0, 0, true)
-            directory == null || error != null -> startAt(currentIndex(), currentOffset(), true)
+            error != null -> startAt(currentIndex(), currentOffset(), true)
             else -> {
-                player.play()
-                publish()
-                fillQueue()
+                requestPlayback()
+                maintainQueue()
             }
         }
     }
 
     private fun startAt(index: Int, offset: Long, autoplay: Boolean) {
-        clearQueue()
-        cursor = index
-        offsetMs = offset
-        completed = false
-        first = index
-        next = index
-        if (autoplay) {
-            directory = File(cacheDir, "narration/${UUID.randomUUID()}").apply { mkdirs() }
-            player.play()
-        }
-        publish()
+        cuttingOver = true
+        resetPlayer(index, offset, finished = false)
+        failed.remove(index)
+        if (autoplay) requestPlayback()
+        cuttingOver = false
+        maintainQueue()
         save()
-        fillQueue()
+    }
+
+    private fun requestPlayback() {
+        // Since Android 15, background audio focus requires an already foreground service.
+        if (!notifications.foreground) {
+            try {
+                updateNotification(requested = true)
+            } catch (denied: IllegalStateException) {
+                android.util.Log.w("Folio", "Android rejected starting foreground playback", denied)
+                error = "Android couldn't start background playback. Open Folio and tap play."
+                return
+            }
+        }
+        player.play()
     }
 
     private fun currentIndex(): Int = player.currentMediaItem?.mediaId?.toIntOrNull() ?: cursor
@@ -315,75 +351,103 @@ class NarrationService : MediaSessionService() {
 
     private fun trimQueue() {
         if (player.playbackState == Player.STATE_IDLE) return
-        val count = player.currentMediaItemIndex - 1
+        val count = player.currentMediaItemIndex - 3
         if (count <= 0) return
-        val obsolete = first until (first + count)
+        cuttingOver = true
         first += count
         player.removeMediaItems(0, count)
-        obsolete.forEach { index ->
-            rendered.remove(index)
-            directory?.let { File(it, "$index.wav").delete() }
-        }
+        cuttingOver = false
     }
 
-    /** Keep the immediate queue full first; use spare synthesis time on the following chapter. */
-    private fun nextWork(timeline: BookTimeline): Int? {
-        val at = currentIndex()
-        return timeline.nextToRender(at, next, rendered)
-    }
-
-    private fun fillQueue() {
-        val current = book ?: return
-        val folder = directory ?: return
-        val timeline = current.timeline
-        if (generation?.isActive == true || error != null || !player.playWhenReady ||
-            nextWork(timeline) == null
-        ) return
-        generation = scope.launch {
-            try {
-                while (isActive && player.playWhenReady) {
-                    val index = nextWork(timeline) ?: break
-                    val position = timeline.position(index)
-                    val chapter = current.chapters[position.chapter]
-                    val file = File(folder, "$index.wav")
-                    if (index !in rendered) {
-                        Narrator.render(applicationContext, chapter.passages[position.passage], file)
-                        rendered.add(index)
-                    }
-                    if (index != next || !timeline.needsQueueItem(currentIndex(), next)) continue
-                    val item = MediaItem.Builder()
+    private fun appendPrepared(current: Book, folder: File) {
+        val end = current.timeline.queueEnd(currentIndex())
+        if (next >= end || next !in rendered) return
+        cuttingOver = true
+        try {
+            val oldCount = player.mediaItemCount
+            val ranDry = oldCount > 0 && player.playbackState == Player.STATE_ENDED
+            val items = buildList {
+                while (next < end && next in rendered) {
+                    val index = next++
+                    val chapter = current.chapters[current.timeline.position(index).chapter]
+                    add(MediaItem.Builder()
                         .setMediaId(index.toString())
-                        .setUri(Uri.fromFile(file))
+                        .setUri(Uri.fromFile(File(folder, "$index.wav")))
                         .setMediaMetadata(MediaMetadata.Builder()
                             .setTitle(chapter.title)
                             .setArtist(current.author)
                             .setAlbumTitle(current.title)
                             .build())
-                        .build()
-                    val ranDry = player.mediaItemCount > 0 && player.playbackState == Player.STATE_ENDED
-                    next++
-                    player.addMediaItem(item)
-                    if (player.playbackState == Player.STATE_IDLE && next >= minOf(cursor + 2, timeline.size)) {
-                        player.seekTo(0, offsetMs)
-                        player.prepare()
-                    }
-                    if (ranDry) player.seekToDefaultPosition(player.mediaItemCount - 1)
-                    publish()
+                        .build())
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                android.util.Log.e("Folio", "Narration failed", failure)
+            }
+            player.addMediaItems(items)
+            when {
+                oldCount == 0 -> {
+                    player.seekTo(0, offsetMs)
+                    player.prepare()
+                }
+                ranDry -> player.seekToDefaultPosition(oldCount)
+            }
+        } finally {
+            cuttingOver = false
+        }
+    }
+
+    private fun maintainQueue() {
+        val current = book ?: return
+        val folder = directory ?: return
+        if (!isFinished() && error == null) {
+            appendPrepared(current, folder)
+            if (next in failed &&
+                (player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED)
+            ) {
                 error = "Could not generate narration. Tap play to retry."
                 player.pause()
-                publish()
+            }
+        }
+        publish()
+        if (generation?.isActive == true || error != null || isFinished() || nextWork(current.timeline) == null) return
+        generation = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                while (isActive && error == null && !isFinished()) {
+                    val index = nextWork(current.timeline) ?: break
+                    val position = current.timeline.position(index)
+                    val chapter = current.chapters[position.chapter]
+                    try {
+                        Narrator.render(applicationContext, chapter.passages[position.passage], File(folder, "$index.wav"))
+                        rendered.add(index)
+                        evictAudio(current.timeline, folder)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        if (!isActive) return@launch
+                        android.util.Log.e("Folio", "Narration failed for passage $index", failure)
+                        failed.add(index)
+                    }
+                    maintainQueue()
+                }
             } catch (failure: LinkageError) {
+                if (!isActive) return@launch
                 android.util.Log.e("Folio", "Narrator unavailable", failure)
                 error = "This device could not load the offline narrator."
                 player.pause()
                 publish()
             }
         }
+        generation?.start()
+    }
+
+    private fun nextWork(timeline: BookTimeline): Int? =
+        timeline.prefetch(currentIndex()).firstOrNull { it !in rendered && it !in failed }
+
+    private fun evictAudio(timeline: BookTimeline, folder: File) {
+        // Retain recent audio across jumps without growing the WAV cache for the whole book.
+        if (rendered.size <= 160) return
+        val protected = timeline.prefetch(currentIndex()).toSet()
+        val oldest = rendered.firstOrNull { it !in first until next && it !in protected } ?: return
+        rendered.remove(oldest)
+        File(folder, "$oldest.wav").delete()
     }
 
     private fun isFinished(): Boolean = completed ||
@@ -404,20 +468,32 @@ class NarrationService : MediaSessionService() {
         val finished = isFinished()
         val index = currentIndex()
         val position = book?.timeline?.position(index) ?: BookPosition()
+        val waiting = book != null && player.playWhenReady && !player.isPlaying && !finished && error == null &&
+            (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_BUFFERING ||
+                player.playbackState == Player.STATE_ENDED)
+        if (waiting && !synthesisWakeLock.isHeld) synthesisWakeLock.acquire(10 * 60_000L)
+        if (!waiting && synthesisWakeLock.isHeld) synthesisWakeLock.release()
         ListeningRoom.playback.value = Playback(
             chapter = position.chapter,
             passage = position.passage,
             playing = player.isPlaying,
             playRequested = player.playWhenReady && !finished,
-            waiting = book != null && player.playWhenReady && !player.isPlaying && !finished && error == null &&
-                (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_BUFFERING ||
-                    player.playbackState == Player.STATE_ENDED),
+            waiting = waiting,
             finished = finished,
             canSkipBack = index > 0,
             canSkipForward = book?.let { index < it.timeline.size - 1 } ?: false,
             speed = player.playbackParameters.speed,
+            passageProgress = if (player.duration > 0) (currentOffset().toFloat() / player.duration).coerceIn(0f, 1f) else 0f,
             error = error,
         )
+        updateNotification()
+    }
+
+    private fun updateNotification(requested: Boolean = ListeningRoom.playback.value.playRequested) {
+        val current = book ?: return
+        val chapter = current.chapters[current.timeline.position(currentIndex()).chapter].title
+        notifications.update(session, current.title, chapter, requested,
+            requested && (player.playbackState != Player.STATE_READY))
     }
 
     override fun onDestroy() {
@@ -427,6 +503,8 @@ class NarrationService : MediaSessionService() {
         val oldDir = directory
         scope.cancel()
         CoroutineScope(Dispatchers.IO).launch { previous?.join(); oldDir?.deleteRecursively() }
+        if (synthesisWakeLock.isHeld) synthesisWakeLock.release()
+        notifications.close()
         session.release()
         player.release()
         ListeningRoom.playback.value = ListeningRoom.playback.value.copy(

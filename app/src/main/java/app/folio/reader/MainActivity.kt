@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
         var loading by remember { mutableStateOf(book == null) }
         var importError by remember { mutableStateOf<String?>(null) }
         var sourcesOpen by rememberSaveable { mutableStateOf(false) }
+        var libraryOpen by rememberSaveable { mutableStateOf(false) }
         fun showBook(value: Book) {
             books.select(value)
             ListeningRoom.book.value = value
@@ -103,6 +105,7 @@ class MainActivity : ComponentActivity() {
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) scope.launch {
                 sourcesOpen = false
+                libraryOpen = false
                 loading = true
                 importError = null
                 try {
@@ -128,7 +131,18 @@ class MainActivity : ComponentActivity() {
                     importError = null
                     showBook(value)
                     sourcesOpen = false
+                    libraryOpen = false
                 },
+            )
+            return
+        }
+        if (libraryOpen) {
+            LibraryScreen(
+                books = books,
+                selected = book?.id,
+                close = { libraryOpen = false },
+                add = { sourcesOpen = true },
+                open = { value -> showBook(value); importError = null; libraryOpen = false },
             )
             return
         }
@@ -144,10 +158,7 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.width(9.dp))
                         Text("Folio", color = Paper, fontSize = 29.sp, fontFamily = FontFamily.Serif)
                         Spacer(Modifier.weight(1f))
-                        if (book != null) OutlinedButton({ sourcesOpen = true }, enabled = !loading) {
-                            Text("Book sources")
-                        }
-                        else Tag("OFFLINE AUDIOBOOKS")
+                        OutlinedButton({ libraryOpen = true }, enabled = !loading) { Text("Library") }
                     }
                     Spacer(Modifier.height(10.dp))
                     val current = book
@@ -183,6 +194,8 @@ class MainActivity : ComponentActivity() {
 private fun BookPlayer(book: Book, state: Playback, send: (String, Int) -> Unit) {
     val chapterIndex = state.chapter.coerceIn(book.chapters.indices)
     val chapter = book.chapters[chapterIndex]
+    val number = remember { NumberFormat.getIntegerInstance() }
+    val wordsRead = if (state.finished) chapter.words else chapter.wordsThrough(state.passage, state.passageProgress)
     Artwork(book, Modifier.widthIn(max = 235.dp).fillMaxWidth().aspectRatio(1f))
     Spacer(Modifier.height(23.dp))
     Eyebrow("NOW LISTENING")
@@ -196,7 +209,8 @@ private fun BookPlayer(book: Book, state: Playback, send: (String, Int) -> Unit)
     ) {
         Text(chapter.title, color = Paper, fontWeight = FontWeight.Medium, fontSize = 17.sp, maxLines = 2,
             overflow = TextOverflow.Ellipsis)
-        val progress = if (state.finished) 1f else state.passage.toFloat() / chapter.passages.size
+        val progress = if (state.finished) 1f else if (chapter.words > 0) wordsRead.toFloat() / chapter.words
+            else (state.passage + state.passageProgress) / chapter.passages.size
         LinearProgressIndicator(
             progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
             color = Gold, trackColor = Line,
@@ -248,6 +262,8 @@ private fun BookPlayer(book: Book, state: Playback, send: (String, Int) -> Unit)
                 Text("Heart · English (US)", color = Muted, fontSize = 13.sp)
                 Text("Passage ${state.passage.coerceIn(chapter.passages.indices) + 1} of ${chapter.passages.size}",
                     color = Muted, fontSize = 12.sp)
+                Text("≈ ${number.format(wordsRead)} / ${number.format(chapter.words)} words",
+                    color = Muted, fontSize = 12.sp)
             }
             TextButton(onClick = { send("speed", 0) }) {
                 Text(String.format(Locale.US, "%.2f×", state.speed), modifier = Modifier.semantics {
@@ -272,8 +288,10 @@ private fun BookPlayer(book: Book, state: Playback, send: (String, Int) -> Unit)
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text((index + 1).toString().padStart(2, '0'), color = if (selected) Gold else Muted, fontSize = 12.sp)
-            Text(item.title, color = if (selected) Gold else Paper, fontSize = 15.sp,
-                modifier = Modifier.weight(1f).padding(horizontal = 13.dp, vertical = 10.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 13.dp, vertical = 10.dp)) {
+                Text(item.title, color = if (selected) Gold else Paper, fontSize = 15.sp)
+                Text("${number.format(item.words)} words", color = Muted, fontSize = 12.sp)
+            }
             if (selected) Transport("Selected chapter", "play", Gold, Modifier.size(15.dp))
         }
     }

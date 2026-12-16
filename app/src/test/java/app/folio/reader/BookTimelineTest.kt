@@ -13,12 +13,20 @@ class BookTimelineTest {
         assertEquals(11, timeline.index(BookPosition(2, 2)))
     }
 
-    @Test fun `current queue has priority over the next chapter`() {
-        assertEquals(3, timeline.nextToRender(0, 3, emptySet()))
-        assertEquals(7, timeline.nextToRender(0, 4, emptySet()))
-        assertEquals(8, timeline.nextToRender(0, 4, setOf(7)))
-        assertNull(timeline.nextToRender(0, 4, setOf(7, 8, 9, 10)))
-        assertEquals(7, timeline.nextToRender(4, 7, setOf(7, 8, 9, 10)))
-        assertNull(timeline.nextToRender(11, 12, emptySet()))
+    @Test fun `warm the immediate runway then passage and chapter skips`() {
+        val plan = timeline.prefetch(4)
+        assertEquals(listOf(4, 5, 6, 3, 7, 8, 9, 0, 1), plan.take(9))
+        assertEquals(plan.distinct(), plan)
+        assertEquals(timeline.size, timeline.queueEnd(4))
+        assertTrue(plan.contains(11))
+    }
+
+    @Test fun `skip targets include both chapter directions and stay in bounds`() {
+        val plan = timeline.prefetch(8)
+        assertEquals(listOf(8, 9, 10, 7, 11, 0, 1, 2), plan.take(8))
+        for (index in 0 until timeline.size) {
+            assertTrue(timeline.prefetch(index).all { it in 0 until timeline.size })
+        }
+        assertEquals(listOf(0), BookTimeline(listOf(1)).prefetch(0))
     }
 }

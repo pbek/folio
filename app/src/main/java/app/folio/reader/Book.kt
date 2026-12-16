@@ -30,7 +30,17 @@ internal data class Book(
     val timeline = BookTimeline(chapters.map { it.passages.size })
 }
 
-internal data class Chapter(val title: String, val passages: List<Passage>)
+private val word = Regex("[\\p{L}\\p{N}]+(?:[’'][\\p{L}\\p{N}]+)*")
+
+internal data class Chapter(val title: String, val passages: List<Passage>) {
+    private val wordStarts = passages.runningFold(0) { total, passage -> total + word.findAll(passage.text).count() }
+    val words = wordStarts.last()
+
+    fun wordsThrough(passage: Int, fraction: Float): Int {
+        val index = passage.coerceIn(passages.indices)
+        return wordStarts[index] + ((wordStarts[index + 1] - wordStarts[index]) * fraction.coerceIn(0f, 1f)).toInt()
+    }
+}
 internal data class Passage(val text: String, val pauseMs: Int)
 
 internal suspend fun openBook(context: Context, uri: Uri, id: String): Book = withContext(Dispatchers.IO) {

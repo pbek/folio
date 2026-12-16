@@ -30,17 +30,23 @@ quality or reliability for a smaller APK.
 
 ## Listen
 
-Open a DRM-free EPUB or try the built-in sample and press play. Folio plays
-through the whole book, generating upcoming passages first and using spare
-synthesis time to prepare the next chapter. It preserves pauses at paragraph
-and scene breaks. A slow device can still run out of prepared audio.
+Open a DRM-free EPUB or try the built-in sample and press play. Folio starts
+preparing audio as soon as a book opens. It builds a playback buffer first,
+then warms nearby passages and chapter openings so common skips can play
+without another synthesis pass. It preserves pauses at paragraph and scene
+breaks. A jump beyond the prepared audio, or a device that can't synthesize
+as fast as you listen, can still need a moment to catch up.
 
 Use **Back a passage** or **Skip passage** to move within the text, or choose a
-chapter to jump to its start. Android media controls and Bluetooth media
-buttons can play/pause and skip passages during a listening session. Folio
-keeps an offline copy of imported EPUBs and reopens the last book at its
-saved passage and time offset. Reimporting an identical EPUB reuses its
-bookmark.
+chapter to jump to its start. The player shows each chapter's word count and
+estimates how many words you've heard from the current audio position.
+Playback and synthesis continue while you use another app or lock the
+screen. Use Android's media player or Bluetooth media buttons to play,
+pause, or skip passages.
+
+**Library** lists the EPUBs imported from Files or downloaded from Calibre-Web.
+Select a book to return to its saved passage and time offset. Folio reopens
+the last book at launch, and reimporting an identical EPUB reuses its bookmark.
 
 ## Calibre-Web
 
@@ -54,10 +60,11 @@ downloads. Use plain HTTP only on a trusted network; HTTPS is also supported.
 ## Verify
 
 `just check` runs the unit tests, Android lint, and the debug build, plus the
-ADB device-selector tests. For a device smoke test, open a multi-chapter EPUB
-and listen in airplane mode with the screen locked. Check that playback moves
-into the next chapter, pause and skip from a paired headset, then relaunch
-Folio and confirm it resumes at the saved position.
+ADB device-selector tests. For a device smoke test, open a multi-chapter EPUB,
+press play and lock the screen while the first audio is still preparing.
+Check that playback starts and advances into the next chapter while locked.
+Pause and skip using Android media controls or a paired headset. Import a
+second EPUB, then use **Library** to reopen the first at its saved position.
 
 Model and runtime: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M),
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
