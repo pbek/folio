@@ -25,6 +25,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6.5.0
+      - uses: extractions/setup-just@v4
 
       - name: Install Android SDK packages
         run: |
