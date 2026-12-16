@@ -4,6 +4,8 @@ plugins {
 }
 
 val narratorDir = layout.buildDirectory.dir("narrator")
+val folioVersionCode = providers.gradleProperty("folioVersionCode").map(String::toInt).orElse(1)
+val folioVersionName = providers.gradleProperty("folioVersionName").orElse("0.1")
 val fetchNarrator = tasks.register<Exec>("fetchNarrator") {
     val script = rootProject.layout.projectDirectory.file("scripts/fetch-narrator")
     inputs.file(script)
@@ -18,8 +20,8 @@ android {
         applicationId = "app.folio.reader"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = folioVersionCode.get()
+        versionName = folioVersionName.get()
         ndk.abiFilters += listOf("arm64-v8a", "x86_64")
     }
     buildTypes {

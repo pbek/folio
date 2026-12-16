@@ -1,0 +1,11 @@
+{
+  "apps": [
+    {
+      "id": "app.folio.reader",
+      "url": "https://github.com/pbek/folio",
+      "author": "pbek",
+      "name": "Folio",
+      "additionalSettings": "{\"includePrereleases\":true,\"fallbackToOlderReleases\":true,\"filterReleaseTitlesByRegEx\":\"^Folio Continuous \",\"releaseTitleAsVersion\":true,\"apkFilterRegEx\":\"^Folio\\\\.apk$\"}"
+    }
+  ]
+}

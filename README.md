@@ -5,6 +5,20 @@ EPUB metadata and reading order, and **Kokoro-82M v1.0 (FP32), Heart (`af_heart`
 through sherpa-onnx for local American English narration. Network access is
 only needed to browse and download from an ebook source.
 
+## Install on Android
+
+Download **Folio.apk** from the [continuous release](https://github.com/pbek/folio/releases/tag/continuous).
+GitHub Actions builds and signs this prerelease after each push to `main`.
+
+For automatic update checks, [download `obtainium.json`](https://raw.githubusercontent.com/pbek/folio/main/obtainium.json)
+and import it in **Obtainium → Settings → Import/Export → Import from file**.
+Open the Folio entry, check for updates, then tap **Install**. The profile
+selects the continuous prerelease and uses its numbered title to detect new
+builds even though the `continuous` tag stays the same.
+
+This APK is `app.folio.reader`; the local debug app is `app.folio.reader.dev`.
+They can coexist, but each has its own library and bookmarks.
+
 ## Build and run
 
 ```sh
@@ -65,6 +79,14 @@ press play and lock the screen while the first audio is still preparing.
 Check that playback starts and advances into the next chapter while locked.
 Pause and skip using Android media controls or a paired headset. Import a
 second EPUB, then use **Library** to reopen the first at its saved position.
+
+### Continuous release signing
+
+Maintainers need the repository secrets `FOLIO_KEYSTORE_BASE64` (the
+base64-encoded PKCS#12 keystore) and `FOLIO_KEY_PASSWORD` (shared by the
+keystore and the `folio-continuous` key alias). Keep a secure backup of both
+and reuse the same key for every build. Android will not install an update
+signed with a different key over an existing installation.
 
 Model and runtime: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M),
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).

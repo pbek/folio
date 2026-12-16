@@ -1,0 +1,89 @@
+name: Continuous release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: continuous-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6.5.0
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (set +o pipefail; yes | "$sdkmanager" --licenses >/dev/null)
+          "$sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
+
+      - name: Check and build release APK
+        env:
+          ORG_GRADLE_PROJECT_folioVersionCode: ${{ github.run_number }}
+          ORG_GRADLE_PROJECT_folioVersionName: 0.1.${{ github.run_number }}
+        run: |
+          bash scripts/tests/with-android-device-test
+          ./gradlew testDebugUnitTest lintDebug assembleRelease
+
+      - name: Sign and verify release APK
+        env:
+          FOLIO_KEYSTORE_BASE64: ${{ secrets.FOLIO_KEYSTORE_BASE64 }}
+          FOLIO_KEY_PASSWORD: ${{ secrets.FOLIO_KEY_PASSWORD }}
+        run: |
+          : "${FOLIO_KEYSTORE_BASE64:?Configure the Folio signing keystore secret}"
+          : "${FOLIO_KEY_PASSWORD:?Configure the Folio signing password secret}"
+          umask 077
+          keystore="$(mktemp "$RUNNER_TEMP/folio.XXXXXXXX.p12")"
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "$FOLIO_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          mkdir -p release-files
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias folio-continuous \
+            --ks-pass env:FOLIO_KEY_PASSWORD --key-pass env:FOLIO_KEY_PASSWORD \
+            --v4-signing-enabled false --out release-files/Folio.apk \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          "$apksigner" verify --print-certs release-files/Folio.apk
+          (cd release-files && sha256sum Folio.apk > Folio.apk.sha256)
+
+      - name: Publish continuous GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          head_sha="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main; not replacing the continuous release."
+            exit 0
+          fi
+
+          title="Folio Continuous 0.1.$GITHUB_RUN_NUMBER"
+          cat > release-notes.md <<EOF
+          Automatically built from [\`${GITHUB_SHA::7}\`]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA) on \`main\`.
+
+          Download **Folio.apk** or [import the Obtainium profile]($GITHUB_SERVER_URL/$GH_REPO/blob/main/obtainium.json) to receive updates.
+          EOF
+          assets=(release-files/Folio.apk release-files/Folio.apk.sha256)
+          if gh release view continuous >/dev/null 2>&1; then
+            gh release upload continuous "${assets[@]}" --clobber
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/continuous" \
+              -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release edit continuous --title "$title" --notes-file release-notes.md --prerelease
+          else
+            gh release create continuous "${assets[@]}" --target "$GITHUB_SHA" \
+              --title "$title" --notes-file release-notes.md --prerelease
+          fi
