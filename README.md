@@ -67,6 +67,9 @@ Playback and synthesis continue while you use another app or lock the
 screen. Use Android's media player or Bluetooth media buttons to play,
 pause, or skip passages.
 
+Add **Folio player** from your Android launcher’s widget picker for cover art,
+play/pause, and passage skips on your home screen. Tap the cover to open Folio.
+
 **Library** lists the EPUBs imported from Files or downloaded from Calibre-Web.
 Select a book to return to its saved passage and time offset. Folio reopens
 the last book at launch, and reimporting an identical EPUB reuses its bookmark.

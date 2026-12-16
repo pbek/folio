@@ -73,6 +73,7 @@ internal class NarrationNotification(private val service: NarrationService) {
 
     fun close() {
         if (foreground) service.stopForeground(android.app.Service.STOP_FOREGROUND_REMOVE)
+        foreground = false
         manager.cancel(ID)
     }
 

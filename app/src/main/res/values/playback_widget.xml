@@ -1,0 +1,17 @@
+<resources>
+    <string name="widget_title">Folio</string>
+    <string name="widget_empty">Open a book to listen</string>
+    <string name="widget_previous">Back a passage</string>
+    <string name="widget_play">Play narration</string>
+    <string name="widget_pause">Pause narration</string>
+    <string name="widget_next">Skip passage</string>
+    <string name="widget_preparing">Preparing audio…</string>
+    <style name="Widget.Folio.Transport" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:padding">10dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:tint">#EFC294</item>
+    </style>
+</resources>

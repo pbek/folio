@@ -146,6 +146,7 @@ class NarrationService : MediaSessionService() {
     private var persisted: Pair<String, BookPosition>? = null
     private lateinit var notifications: NarrationNotification
     private lateinit var synthesisWakeLock: PowerManager.WakeLock
+    private var restoringWidgetBook = false
 
     override fun onCreate() {
         super.onCreate()
@@ -210,12 +211,16 @@ class NarrationService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == PlaybackWidget.ACTION) {
+            widgetControl(intent.getIntExtra("argument", 0))
+            return START_NOT_STICKY
+        }
         if (book == null && intent?.action in setOf("chapter", "skip", "toggle", "speed")) openSelection()
         when (intent?.action) {
             "open" -> openSelection()
             "chapter" -> selectChapter(intent.getIntExtra("argument", 0))
             "skip" -> skip(intent.getIntExtra("argument", 0))
-            "toggle" -> if (player.playWhenReady && !isFinished()) player.pause() else resumeNarration()
+            "toggle" -> toggle()
             "speed" -> {
                 player.setPlaybackSpeed(when (player.playbackParameters.speed) {
                     1f -> 1.15f
@@ -228,6 +233,46 @@ class NarrationService : MediaSessionService() {
             else -> return super.onStartCommand(intent, flags, startId)
         }
         return START_NOT_STICKY
+    }
+
+    private fun toggle() {
+        if (player.playWhenReady && !isFinished()) player.pause() else resumeNarration()
+    }
+
+    private fun widgetControl(command: Int) {
+        if (restoringWidgetBook) return
+        // Widget clicks may start us with no Activity or already-loaded book. Promote
+        // before reading the EPUB so we meet the foreground service start deadline.
+        if (!notifications.foreground) {
+            notifications.update(session, book?.title ?: getString(R.string.widget_title),
+                getString(R.string.widget_preparing), requested = true, preparing = false)
+        }
+        if (book != null) {
+            if (command == 0) toggle() else skip(command)
+            publish()
+            return
+        }
+        restoringWidgetBook = true
+        scope.launch {
+            try {
+                val restored = ListeningRoom.book.value ?: storage.restore()
+                if (ListeningRoom.book.value == null) ListeningRoom.book.value = restored
+                openSelection()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                android.util.Log.w("Folio", "Could not restore the widget's book", failure)
+            } finally {
+                restoringWidgetBook = false
+            }
+            if (book == null) {
+                notifications.close()
+                stopSelf()
+            } else {
+                if (command == 0) toggle() else skip(command)
+                publish()
+            }
+        }
     }
 
     // Media3's default foreground decision requires READY or BUFFERING. We also need
@@ -486,7 +531,8 @@ class NarrationService : MediaSessionService() {
             passageProgress = if (player.duration > 0) (currentOffset().toFloat() / player.duration).coerceIn(0f, 1f) else 0f,
             error = error,
         )
-        updateNotification()
+        book?.let { PlaybackWidget.publish(this, it, ListeningRoom.playback.value) }
+        if (!restoringWidgetBook) updateNotification()
     }
 
     private fun updateNotification(requested: Boolean = ListeningRoom.playback.value.playRequested) {
@@ -510,6 +556,7 @@ class NarrationService : MediaSessionService() {
         ListeningRoom.playback.value = ListeningRoom.playback.value.copy(
             playing = false, playRequested = false, waiting = false,
         )
+        book?.let { PlaybackWidget.publish(this, it, ListeningRoom.playback.value) }
         super.onDestroy()
     }
 }
