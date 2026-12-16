@@ -37,6 +37,14 @@ check: test-deploy-device
 check-release: test-deploy-device
     ./gradlew testDebugUnitTest lintDebug assembleRelease
 
+# Capture deterministic WebP screenshots on the selected emulator.
+capture-fdroid-screenshots:
+    bash scripts/capture-screenshots
+
+# Refresh the store assets; the README directly embeds these same files.
+update-fdroid-screenshots: capture-fdroid-screenshots
+    bash scripts/capture-screenshots --update
+
 create-avd:
     mkdir -p "$DEVENV_ROOT/.devenv/state/avd"
     export ANDROID_AVD_HOME="$DEVENV_ROOT/.devenv/state/avd"; \

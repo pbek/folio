@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+destination=fastlane/metadata/android/en-US/images/phoneScreenshots
+output=app/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected
+
+if [[ ${1:-} != --update ]]; then
+    serial=${ANDROID_SERIAL:-}
+    if [[ -z $serial ]]; then
+        mapfile -t emulators < <(adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" { print $1 }')
+        if [[ ${#emulators[@]} -ne 1 ]]; then
+            echo 'Start an Android emulator and set ANDROID_SERIAL if more than one is running.' >&2
+            exit 1
+        fi
+        serial=${emulators[0]}
+    fi
+    if [[ ! $serial =~ ^emulator-[0-9]+$ ]]; then
+        echo 'Screenshot capture requires an emulator, not a physical phone.' >&2
+        exit 1
+    fi
+    export ANDROID_SERIAL=$serial
+    timeout 300 adb wait-for-device
+    timeout 300 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
+    adb shell input keyevent KEYCODE_WAKEUP
+    adb shell wm dismiss-keyguard
+    prior_size=$(adb shell wm size | tr -d '\r' | sed -n 's/^Override size: //p')
+    prior_density=$(adb shell wm density | tr -d '\r' | sed -n 's/^Override density: //p')
+    prior_font=$(adb shell settings get system font_scale | tr -d '\r')
+    restore_display() {
+        adb shell wm size "${prior_size:-reset}" || true
+        adb shell wm density "${prior_density:-reset}" || true
+        if [[ $prior_font == null ]]; then
+            adb shell settings delete system font_scale || true
+        else
+            adb shell settings put system font_scale "$prior_font" || true
+        fi
+    }
+    trap restore_display EXIT
+    adb shell wm size 1080x2400
+    adb shell wm density 420
+    adb shell settings put system font_scale 1.0
+    # Reset only the isolated screenshot application, never the development app.
+    if adb shell pm path app.folio.reader.screenshots | grep '^package:' >/dev/null; then
+        adb shell pm clear app.folio.reader.screenshots
+    fi
+    ./gradlew --no-daemon --no-configuration-cache :app:connectedDebugAndroidTest \
+        -PfolioScreenshots=true \
+        -Pandroid.testInstrumentationRunnerArguments.class=app.folio.reader.FolioScreenshotTest \
+        -Pandroid.testInstrumentationRunnerArguments.useTestStorageService=true
+fi
+
+shopt -s nullglob
+captures=("$output"/*/folio)
+if [[ ${#captures[@]} -ne 1 ]]; then
+    echo "Expected screenshots from one emulator in $output." >&2
+    exit 1
+fi
+for index in {1..4}; do
+    file="${captures[0]}/$index.webp"
+    test -s "$file"
+    test "$(dd if="$file" bs=1 skip=8 count=4 status=none)" = WEBP
+done
+if [[ ${1:-} == --update ]]; then
+    mkdir -p "$destination"
+    for index in {1..4}; do
+        install -m 0644 "${captures[0]}/$index.webp" "$destination/$index.webp"
+    done
+else
+    printf 'WebP screenshots: %s\n' "${captures[0]}"
+fi

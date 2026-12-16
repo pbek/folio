@@ -28,6 +28,13 @@ They can coexist, but each has its own library and bookmarks.
 <!-- The badge payload is the URL-encoded .apps[0] from obtainium.json. -->
 [obtainium-install]: https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.folio.reader%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fpbek%2Ffolio%22%2C%22author%22%3A%22pbek%22%2C%22name%22%3A%22Folio%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5EFolio%20Continuous%20%5C%22%2C%5C%22releaseTitleAsVersion%5C%22%3Atrue%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5B0-9%5D%2B%5C%5C%5C%5C.%5B0-9%5D%2B%5C%5C%5C%5C.%5B0-9%5D%2B%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5EFolio%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D
 
+## Screenshots
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.webp" alt="Audiobook player with cover art" width="220">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.webp" alt="Read along with the narrated passage highlighted" width="220">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.webp" alt="Offline library with saved listening positions" width="220">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.webp" alt="Local and Calibre-Web book sources" width="220">
+
 ## Build and run
 
 ```sh
@@ -94,6 +101,16 @@ press play and lock the screen while the first audio is still preparing.
 Check that playback starts and advances into the next chapter while locked.
 Pause and skip using Android media controls or a paired headset. Import a
 second EPUB, then use **Library** to reopen the first at its saved position.
+
+### Regenerate the screenshots
+
+Start a portrait API 36 emulator with `devenv shell -- just start-emulator`,
+then run `devenv shell -- just update-fdroid-screenshots` in another terminal.
+Set `ANDROID_SERIAL` if more than one emulator is running. The instrumented
+test seeds an isolated screenshot app with fictional EPUBs and bookmarks,
+then writes WebP captures. The update recipe copies them into the Fastlane
+store metadata directory used by the README. To capture without updating
+tracked files, use `just capture-fdroid-screenshots` in the devenv shell.
 
 ### Continuous release signing
 

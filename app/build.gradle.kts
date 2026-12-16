@@ -6,6 +6,7 @@ plugins {
 val narratorDir = layout.buildDirectory.dir("narrator")
 val folioVersionCode = providers.gradleProperty("folioVersionCode").map(String::toInt).orElse(1)
 val folioVersionName = providers.gradleProperty("folioVersionName").orElse("0.1")
+val folioScreenshots = providers.gradleProperty("folioScreenshots").map(String::toBoolean).orElse(false)
 val fetchNarrator = tasks.register<Exec>("fetchNarrator") {
     val script = rootProject.layout.projectDirectory.file("scripts/fetch-narrator")
     inputs.file(script)
@@ -22,10 +23,11 @@ android {
         targetSdk = 36
         versionCode = folioVersionCode.get()
         versionName = folioVersionName.get()
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk.abiFilters += listOf("arm64-v8a", "x86_64")
     }
     buildTypes {
-        debug { applicationIdSuffix = ".dev" }
+        debug { applicationIdSuffix = if (folioScreenshots.get()) ".screenshots" else ".dev" }
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -51,4 +53,10 @@ dependencies {
     implementation("org.jsoup:jsoup:1.19.1")
     implementation(files(narratorDir.map { it.file("sherpa-onnx-1.13.8.aar") }).builtBy(fetchNarrator))
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    androidTestUtil("androidx.test.services:test-services:1.6.0@apk")
 }
