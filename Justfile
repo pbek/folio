@@ -33,6 +33,10 @@ test-deploy-device:
 check: test-deploy-device
     ./gradlew testDebugUnitTest lintDebug assembleDebug
 
+# Run the same checks and build the unsigned APK used by continuous releases.
+check-release: test-deploy-device
+    ./gradlew testDebugUnitTest lintDebug assembleRelease
+
 create-avd:
     mkdir -p "$DEVENV_ROOT/.devenv/state/avd"
     export ANDROID_AVD_HOME="$DEVENV_ROOT/.devenv/state/avd"; \

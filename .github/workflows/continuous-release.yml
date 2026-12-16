@@ -20,32 +20,27 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v6.3.0
+      - uses: cachix/install-nix-action@v32.1.1
+      - uses: cachix/cachix-action@v18
         with:
-          distribution: temurin
-          java-version: '17'
+          name: devenv
+          skipPush: true
+      - name: Install devenv
+        run: nix profile add nixpkgs#devenv
       - uses: gradle/actions/setup-gradle@v6.5.0
-      - uses: extractions/setup-just@v4
-
-      - name: Install Android SDK packages
-        run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          (set +o pipefail; yes | "$sdkmanager" --licenses >/dev/null)
-          "$sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
 
       - name: Check and build release APK
         env:
           ORG_GRADLE_PROJECT_folioVersionCode: ${{ github.run_number }}
           ORG_GRADLE_PROJECT_folioVersionName: 0.1.${{ github.run_number }}
-        run: |
-          bash scripts/tests/with-android-device-test
-          ./gradlew testDebugUnitTest lintDebug assembleRelease
+        run: devenv shell -- just check-release
 
       - name: Sign and verify release APK
         env:
           FOLIO_KEYSTORE_BASE64: ${{ secrets.FOLIO_KEYSTORE_BASE64 }}
           FOLIO_KEY_PASSWORD: ${{ secrets.FOLIO_KEY_PASSWORD }}
         run: |
+          devenv shell -- bash -euo pipefail -s <<'BASH'
           : "${FOLIO_KEYSTORE_BASE64:?Configure the Folio signing keystore secret}"
           : "${FOLIO_KEY_PASSWORD:?Configure the Folio signing password secret}"
           umask 077
@@ -60,6 +55,7 @@ jobs:
             app/build/outputs/apk/release/app-release-unsigned.apk
           "$apksigner" verify --print-certs release-files/Folio.apk
           (cd release-files && sha256sum Folio.apk > Folio.apk.sha256)
+          BASH
 
       - name: Publish continuous GitHub prerelease
         env:

@@ -8,7 +8,8 @@ only needed to browse and download from an ebook source.
 ## Install on Android
 
 Download **Folio.apk** from the [continuous release](https://github.com/pbek/folio/releases/tag/continuous).
-GitHub Actions builds and signs this prerelease after each push to `main`.
+GitHub Actions builds and signs this prerelease after each push to `main`,
+using the same Nix/devenv Android toolchain as local builds.
 
 For automatic update checks, [download `obtainium.json`](https://raw.githubusercontent.com/pbek/folio/main/obtainium.json)
 and import it in **Obtainium → Settings → Import/Export → Import from file**.
@@ -81,6 +82,9 @@ Pause and skip using Android media controls or a paired headset. Import a
 second EPUB, then use **Library** to reopen the first at its saved position.
 
 ### Continuous release signing
+
+Run `devenv shell -- just check-release` to reproduce the CI checks and
+build the unsigned release APK locally.
 
 Maintainers need the repository secrets `FOLIO_KEYSTORE_BASE64` (the
 base64-encoded PKCS#12 keystore) and `FOLIO_KEY_PASSWORD` (shared by the
