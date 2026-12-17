@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -32,6 +33,9 @@ internal fun LibraryScreen(
 ) {
     var entries by remember { mutableStateOf<List<LibraryBook>?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
+    var clearing by remember { mutableStateOf(false) }
+    var audioDialog by remember { mutableStateOf<LibraryBook?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(books) {
@@ -46,6 +50,38 @@ internal fun LibraryScreen(
     }
     BackHandler(onBack = close)
     val colors = MaterialTheme.colorScheme
+    audioDialog?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { audioDialog = null },
+            title = { Text("Clear saved audio?") },
+            text = {
+                Text("Remove generated narration for ${entry.title}. Folio will keep the book and your listening position. " +
+                    "It will generate the audio again when you listen.${if (entry.id == selected) " Playback will pause." else ""}")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    audioDialog = null
+                    clearing = true
+                    message = null
+                    error = null
+                    scope.launch {
+                        try {
+                            books.clearAudio(entry.id)
+                            message = "Cleared saved audio for ${entry.title}."
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            android.util.Log.w("Folio", "Could not clear saved audio", failure)
+                            error = "Couldn't clear saved audio for ${entry.title}. Try again."
+                        } finally {
+                            clearing = false
+                        }
+                    }
+                }) { Text("Clear audio") }
+            },
+            dismissButton = { TextButton({ audioDialog = null }) { Text("Cancel") } },
+        )
+    }
     Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
@@ -57,7 +93,7 @@ internal fun LibraryScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(close) { Text("Back") }
-                        OutlinedButton(add, enabled = opening == null) { Text("Book sources") }
+                        OutlinedButton(add, enabled = opening == null && !clearing) { Text("Book sources") }
                     }
                     Spacer(Modifier.height(18.dp))
                     Text("OFFLINE BOOKSHELF", color = colors.primary, fontSize = 11.sp,
@@ -68,10 +104,11 @@ internal fun LibraryScreen(
                         color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
                 }
                 val shelf = entries
-                if ((shelf == null && error == null) || opening != null) {
+                if ((shelf == null && error == null) || opening != null || clearing) {
                     item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 }
                 error?.let { item { Text(it, color = colors.error) } }
+                message?.let { item { Text(it, color = colors.primary) } }
                 if (shelf?.isEmpty() == true) item {
                     Surface(shape = RoundedCornerShape(20.dp), color = colors.surface) {
                         Column(Modifier.fillMaxWidth().padding(18.dp)) {
@@ -103,7 +140,7 @@ internal fun LibraryScreen(
                                 }
                             }
                         },
-                        enabled = opening == null && entry.chapters > 0,
+                        enabled = opening == null && !clearing && entry.chapters > 0,
                         shape = RoundedCornerShape(20.dp),
                         color = colors.surface,
                         border = BorderStroke(1.dp, if (current) colors.primary else colors.outline),
@@ -130,8 +167,14 @@ internal fun LibraryScreen(
                                 }, color = colors.primary, style = MaterialTheme.typography.labelMedium,
                                     modifier = Modifier.padding(top = 6.dp))
                             }
-                            Text("›", color = colors.primary, fontSize = 23.sp,
-                                modifier = Modifier.clearAndSetSemantics {})
+                            IconButton(
+                                onClick = { audioDialog = entry },
+                                enabled = opening == null && !clearing,
+                                modifier = Modifier.semantics { contentDescription = "Audio options for ${entry.title}" },
+                            ) {
+                                Text("⋮", color = colors.primary, fontSize = 24.sp,
+                                    modifier = Modifier.clearAndSetSemantics {})
+                            }
                         }
                     }
                 }

@@ -6,6 +6,7 @@ import java.io.File
 import java.io.InputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,17 +32,36 @@ internal class BookStorage(private val context: Context) {
             .putLong("opened:${book.id}", System.currentTimeMillis()).apply()
     }
 
-    suspend fun restore(): Book? = prefs.getString("lastBook", null)?.let { id ->
-        if (id == sampleBook.id) sampleBook else openSaved(id)
+    suspend fun restore(): Book? {
+        pruneAudio()
+        return prefs.getString("lastBook", null)?.let { openSaved(it) }
     }
 
     suspend fun openSaved(id: String): Book = withContext(Dispatchers.IO) {
+        if (id == sampleBook.id) return@withContext sampleBook
         require(hash.matches(id))
         openBook(context, Uri.fromFile(File(folder, "$id.epub")), id).also(::index)
     }
 
+    suspend fun clearAudio(id: String) {
+        require(id == sampleBook.id || hash.matches(id))
+        ListeningRoom.clearAudio(context.applicationContext, id)
+    }
+
+    private suspend fun pruneAudio() {
+        val booksFolder = File(context.filesDir, "books")
+        val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30)
+        Narrator.pruneAudio(context) { audio ->
+            val id = audio.name
+            val exists = id == sampleBook.id || (hash.matches(id) && File(booksFolder, "$id.epub").isFile)
+            id != ListeningRoom.book.value?.id &&
+                (!exists || prefs.getLong("listened:$id", audio.lastModified()) <= cutoff)
+        }
+    }
+
     suspend fun library(): List<LibraryBook> = withContext(Dispatchers.IO) {
-        folder.listFiles().orEmpty()
+        pruneAudio()
+        val epubBooks = folder.listFiles().orEmpty()
             .filter { it.isFile && it.extension == "epub" && hash.matches(it.nameWithoutExtension) }
             .sortedByDescending { prefs.getLong("opened:${it.nameWithoutExtension}", it.lastModified()) }
             .map { file ->
@@ -68,6 +88,10 @@ internal class BookStorage(private val context: Context) {
                     }
                 }
             }
+        if (prefs.contains("opened:${sampleBook.id}")) {
+            epubBooks + LibraryBook(sampleBook.id, sampleBook.title, sampleBook.author,
+                sampleBook.chapters.size, bookmark(sampleBook.id))
+        } else epubBooks
     }
 
     private fun index(book: Book) {
@@ -82,6 +106,10 @@ internal class BookStorage(private val context: Context) {
         }
 
     fun position(book: Book): BookPosition = bookmark(book.id) ?: BookPosition()
+
+    fun recordListening(book: Book, now: Long) {
+        prefs.edit().putLong("listened:${book.id}", now).apply()
+    }
 
     fun save(book: Book, position: BookPosition) {
         val value = "${position.chapter}:${position.passage}:${position.offsetMs}:${position.finished}"

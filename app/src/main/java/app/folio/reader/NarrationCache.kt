@@ -1,0 +1,73 @@
+package app.folio.reader
+
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+
+internal data class NarrationAudio(val file: File, val durationMs: Long)
+
+internal class NarrationCache(private val folder: File) {
+    fun find(passage: Passage): NarrationAudio? = find(fileFor(passage))
+
+    // The narrator serializes writes. Reads can run concurrently because files are published atomically.
+    fun getOrRender(passage: Passage, render: (File) -> Unit): NarrationAudio {
+        val file = fileFor(passage)
+        find(file)?.let { return it }
+        folder.mkdirs()
+        // A process killed mid-write only leaves this temporary file, never a partial cache hit.
+        val pending = File(folder, "pending.tmp")
+        try {
+            render(pending)
+            val durationMs = checkNotNull(duration(pending)) { "The narrator returned invalid audio." }
+            check(pending.renameTo(file)) { "Folio could not cache narration audio." }
+            return NarrationAudio(file, durationMs)
+        } finally {
+            pending.delete()
+        }
+    }
+
+    private fun fileFor(passage: Passage): File {
+        // Bump the version when the model, voice, or audio format changes.
+        val key = "kokoro-v1.0-heart-wav1:${passage.pauseMs}:${passage.text}"
+        val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).toHexString()
+        return File(folder, "$hash.wav")
+    }
+
+    private fun find(file: File): NarrationAudio? =
+        if (file.isFile) duration(file)?.let { NarrationAudio(file, it) } else null
+
+    // Read only the fixed header written by writeWav, rather than loading the samples.
+    private fun duration(file: File): Long? = try {
+        RandomAccessFile(file, "r").use { input ->
+            val header = ByteArray(44)
+            input.readFully(header)
+            val wav = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+            val rate = wav.getInt(24)
+            val bytes = wav.getInt(40)
+            if (String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                String(header, 8, 8, Charsets.US_ASCII) == "WAVEfmt " &&
+                String(header, 36, 4, Charsets.US_ASCII) == "data" &&
+                rate > 0 && bytes > 0 && bytes % 2 == 0 && input.length() == header.size + bytes.toLong()
+            ) {
+                (bytes * 1_000L / (2L * rate)).coerceAtLeast(1)
+            } else null
+        }
+    } catch (_: IOException) {
+        null
+    }
+}
+
+internal fun writeWav(file: File, samples: FloatArray, rate: Int, pauseMs: Int) {
+    val count = samples.size + rate * pauseMs / 1000
+    val pcm = ByteBuffer.allocate(44 + count * 2).order(ByteOrder.LITTLE_ENDIAN)
+    pcm.put("RIFF".toByteArray()).putInt(36 + count * 2).put("WAVEfmt ".toByteArray())
+    pcm.putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
+    pcm.put("data".toByteArray()).putInt(count * 2)
+    for (sample in samples) {
+        pcm.putShort((sample.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort())
+    }
+    file.writeBytes(pcm.array())
+}

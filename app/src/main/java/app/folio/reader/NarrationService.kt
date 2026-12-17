@@ -20,12 +20,13 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import java.io.File
-import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -53,6 +54,20 @@ internal data class Playback(
 internal object ListeningRoom {
     val book = MutableStateFlow<Book?>(null)
     val playback = MutableStateFlow(Playback())
+    var service: NarrationService? = null
+    private val clearingAudio = mutableSetOf<String>()
+
+    fun isClearingAudio(id: String) = id in clearingAudio
+
+    suspend fun clearAudio(context: Context, id: String) = withContext(Dispatchers.Main.immediate + NonCancellable) {
+        check(clearingAudio.add(id))
+        try {
+            service?.releaseCachedAudio(id)
+            Narrator.clear(context, id)
+        } finally {
+            clearingAudio.remove(id)
+        }
+    }
 
     fun send(context: Context, action: String, argument: Int = 0) {
         context.startService(Intent(context, NarrationService::class.java).setAction(action)
@@ -61,33 +76,56 @@ internal object ListeningRoom {
 }
 
 /** Retains one native model per process, and never runs inference concurrently. */
-private object Narrator {
+internal object Narrator {
     private val lock = Mutex()
     private var engine: OfflineTts? = null
 
-    suspend fun render(context: Context, passage: Passage, file: File) = withContext(Dispatchers.IO) {
+    private fun audioFolder(context: Context) = File(context.filesDir, "narration")
+
+    suspend fun clear(context: Context, bookId: String) = withContext(Dispatchers.IO) {
         lock.withLock {
-            val tts = engine ?: OfflineTts(
-                context.assets,
-                OfflineTtsConfig(
-                    model = OfflineTtsModelConfig(
-                        kokoro = OfflineTtsKokoroModelConfig(
-                            model = "kokoro/model.onnx",
-                            voices = "kokoro/voices.bin",
-                            tokens = "kokoro/tokens.txt",
-                            dataDir = phonemizer(context),
-                            lexicon = "kokoro/lexicon-us-en.txt",
-                            lang = "en-us",
+            check(File(audioFolder(context), bookId).deleteRecursively()) { "Could not clear saved audio." }
+        }
+    }
+
+    suspend fun pruneAudio(context: Context, shouldRemove: (File) -> Boolean) = withContext(Dispatchers.IO) {
+        val candidates = audioFolder(context).listFiles().orEmpty().filter { it.isDirectory && shouldRemove(it) }
+        if (candidates.isNotEmpty()) lock.withLock {
+            for (folder in candidates) {
+                if (shouldRemove(folder) && !folder.deleteRecursively()) {
+                    android.util.Log.w("Folio", "Could not clean up saved audio")
+                }
+            }
+        }
+    }
+
+    suspend fun prepare(context: Context, bookId: String, passage: Passage) = withContext(Dispatchers.IO) {
+        val cache = NarrationCache(File(audioFolder(context), bookId))
+        cache.find(passage)?.let { return@withContext it }
+        lock.withLock {
+            cache.getOrRender(passage) { file ->
+                val tts = engine ?: OfflineTts(
+                    context.assets,
+                    OfflineTtsConfig(
+                        model = OfflineTtsModelConfig(
+                            kokoro = OfflineTtsKokoroModelConfig(
+                                model = "kokoro/model.onnx",
+                                voices = "kokoro/voices.bin",
+                                tokens = "kokoro/tokens.txt",
+                                dataDir = phonemizer(context),
+                                lexicon = "kokoro/lexicon-us-en.txt",
+                                lang = "en-us",
+                            ),
+                            numThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4),
                         ),
-                        numThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4),
                     ),
-                ),
-            ).also { engine = it }
-            val audio = passage.text.takeIf(String::isNotBlank)?.let { tts.generate(it, sid = 3) }
-            val rate = audio?.sampleRate ?: tts.sampleRate()
-            val samples = audio?.samples ?: FloatArray(0)
-            check(audio == null || samples.isNotEmpty()) { "The narrator returned empty audio." }
-            writeWav(file, samples, rate, passage.pauseMs)
+                ).also { engine = it }
+                val audio = passage.text.takeIf(String::isNotBlank)?.let { tts.generate(it, sid = 3) }
+                val rate = audio?.sampleRate ?: tts.sampleRate()
+                val samples = audio?.samples ?: FloatArray(0)
+                check(audio == null || samples.isNotEmpty()) { "The narrator returned empty audio." }
+                writeWav(file, samples, rate, passage.pauseMs)
+            }
         }
     }
 
@@ -113,18 +151,6 @@ private object Narrator {
     }
 }
 
-private fun writeWav(file: File, samples: FloatArray, rate: Int, pauseMs: Int) {
-    val count = samples.size + rate * pauseMs / 1000
-    val pcm = java.nio.ByteBuffer.allocate(44 + count * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-    pcm.put("RIFF".toByteArray()).putInt(36 + count * 2).put("WAVEfmt ".toByteArray())
-    pcm.putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
-    pcm.put("data".toByteArray()).putInt(count * 2)
-    for (sample in samples) {
-        pcm.putShort((sample.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort())
-    }
-    file.writeBytes(pcm.array())
-}
-
 @androidx.annotation.OptIn(UnstableApi::class)
 class NarrationService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -137,13 +163,14 @@ class NarrationService : MediaSessionService() {
     private var completed = false
     private var next = 0
     private var first = 0
-    private val rendered = linkedSetOf<Int>()
-    private val failed = mutableSetOf<Int>()
+    private val queuedDurations = mutableMapOf<Int, Long>()
+    private var failedPassage: Int? = null
     private var generation: Job? = null
-    private var directory: File? = null
+    private var progressUpdates: Job? = null
     private var error: String? = null
     private var cuttingOver = false
     private var persisted: Pair<String, BookPosition>? = null
+    private var lastListeningRecorded = 0L
     private lateinit var notifications: NarrationNotification
     private lateinit var synthesisWakeLock: PowerManager.WakeLock
     private var restoringWidgetBook = false
@@ -155,8 +182,11 @@ class NarrationService : MediaSessionService() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:narration").apply {
                 setReferenceCounted(false)
             }
-        val staleAudio = File(cacheDir, "narration").listFiles().orEmpty()
-        scope.launch(Dispatchers.IO) { staleAudio.forEach { it.deleteRecursively() } }
+        // Older versions used temporary session directories under this cache.
+        scope.launch(Dispatchers.IO) {
+            File(cacheDir, "narration").listFiles().orEmpty().filter(File::isDirectory)
+                .forEach { it.deleteRecursively() }
+        }
         player = ExoPlayer.Builder(this).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
@@ -199,13 +229,7 @@ class NarrationService : MediaSessionService() {
         notifications = NarrationNotification(this)
         session = MediaSession.Builder(this, controls).setSessionActivity(notifications.openApp).build()
         addSession(session)
-        scope.launch {
-            while (isActive) {
-                delay(1_000)
-                if (player.isPlaying) publish()
-                if (player.playWhenReady) save()
-            }
-        }
+        ListeningRoom.service = this
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
@@ -285,21 +309,9 @@ class NarrationService : MediaSessionService() {
         if (!isPlaybackOngoing()) stopSelf()
     }
 
-    private fun discardAudio() {
-        val previous = generation
-        previous?.cancel()
-        generation = null
-        val oldDir = directory
-        directory = null
-        scope.launch(Dispatchers.IO) {
-            previous?.join()
-            oldDir?.deleteRecursively()
-        }
-        rendered.clear()
-        failed.clear()
-    }
-
     private fun resetPlayer(index: Int, offset: Long, finished: Boolean) {
+        generation?.cancel()
+        generation = null
         player.pause()
         player.stop()
         player.clearMediaItems()
@@ -308,7 +320,18 @@ class NarrationService : MediaSessionService() {
         completed = finished
         first = index
         next = index
+        queuedDurations.clear()
+        failedPassage = null
         error = null
+    }
+
+    internal fun releaseCachedAudio(id: String) {
+        if (book?.id != id) return
+        save()
+        cuttingOver = true
+        resetPlayer(currentIndex(), currentOffset(), isFinished())
+        cuttingOver = false
+        maintainQueue()
     }
 
     private fun openSelection() {
@@ -317,10 +340,9 @@ class NarrationService : MediaSessionService() {
         save()
         val position = storage.position(current)
         cuttingOver = true
-        discardAudio()
         book = current
+        lastListeningRecorded = 0L
         resetPlayer(current.timeline.index(position), position.offsetMs, position.finished)
-        directory = File(cacheDir, "narration/${UUID.randomUUID()}").apply { mkdirs() }
         persisted = current.id to position
         cuttingOver = false
         maintainQueue()
@@ -329,7 +351,7 @@ class NarrationService : MediaSessionService() {
     private fun selectChapter(chapter: Int) {
         val current = book ?: return
         if (chapter !in current.chapters.indices) return
-        jump(current.timeline.index(BookPosition(chapter)), autoplay = true)
+        jump(current.timeline.index(BookPosition(chapter)), autoplay = player.playWhenReady && !isFinished())
     }
 
     private fun skip(delta: Int) {
@@ -354,7 +376,8 @@ class NarrationService : MediaSessionService() {
 
     private fun resumeNarration() {
         if (book == null) openSelection()
-        if (book == null) return
+        val current = book ?: return
+        if (ListeningRoom.isClearingAudio(current.id)) return
         when {
             isFinished() -> startAt(0, 0, true)
             error != null -> startAt(currentIndex(), currentOffset(), true)
@@ -368,7 +391,6 @@ class NarrationService : MediaSessionService() {
     private fun startAt(index: Int, offset: Long, autoplay: Boolean) {
         cuttingOver = true
         resetPlayer(index, offset, finished = false)
-        failed.remove(index)
         if (autoplay) requestPlayback()
         cuttingOver = false
         maintainQueue()
@@ -376,6 +398,7 @@ class NarrationService : MediaSessionService() {
     }
 
     private fun requestPlayback() {
+        if (book?.let { ListeningRoom.isClearingAudio(it.id) } == true) return
         // Since Android 15, background audio focus requires an already foreground service.
         if (!notifications.foreground) {
             try {
@@ -399,34 +422,30 @@ class NarrationService : MediaSessionService() {
         val count = player.currentMediaItemIndex - 3
         if (count <= 0) return
         cuttingOver = true
+        repeat(count) { queuedDurations.remove(first + it) }
         first += count
         player.removeMediaItems(0, count)
         cuttingOver = false
     }
 
-    private fun appendPrepared(current: Book, folder: File) {
-        val end = current.timeline.queueEnd(currentIndex())
-        if (next >= end || next !in rendered) return
+    private fun appendPrepared(current: Book, index: Int, audio: NarrationAudio) {
+        val chapter = current.chapters[current.timeline.position(index).chapter]
+        val item = MediaItem.Builder()
+            .setMediaId(index.toString())
+            .setUri(Uri.fromFile(audio.file))
+            .setMediaMetadata(MediaMetadata.Builder()
+                .setTitle(chapter.title)
+                .setArtist(current.author)
+                .setAlbumTitle(current.title)
+                .build())
+            .build()
         cuttingOver = true
         try {
             val oldCount = player.mediaItemCount
             val ranDry = oldCount > 0 && player.playbackState == Player.STATE_ENDED
-            val items = buildList {
-                while (next < end && next in rendered) {
-                    val index = next++
-                    val chapter = current.chapters[current.timeline.position(index).chapter]
-                    add(MediaItem.Builder()
-                        .setMediaId(index.toString())
-                        .setUri(Uri.fromFile(File(folder, "$index.wav")))
-                        .setMediaMetadata(MediaMetadata.Builder()
-                            .setTitle(chapter.title)
-                            .setArtist(current.author)
-                            .setAlbumTitle(current.title)
-                            .build())
-                        .build())
-                }
-            }
-            player.addMediaItems(items)
+            queuedDurations[index] = audio.durationMs
+            next++
+            player.addMediaItem(item)
             when {
                 oldCount == 0 -> {
                     player.seekTo(0, offsetMs)
@@ -440,59 +459,84 @@ class NarrationService : MediaSessionService() {
     }
 
     private fun maintainQueue() {
-        val current = book ?: return
-        val folder = directory ?: return
-        if (!isFinished() && error == null) {
-            appendPrepared(current, folder)
-            if (next in failed &&
-                (player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED)
-            ) {
-                error = "Could not generate narration. Tap play to retry."
-                player.pause()
+        val selected = book ?: return
+        if (player.isPlaying) {
+            val now = System.currentTimeMillis()
+            // The progress timer runs every second; retention only needs an occasional write.
+            if (lastListeningRecorded == 0L || now - lastListeningRecorded >= TimeUnit.HOURS.toMillis(1)) {
+                storage.recordListening(selected, now)
+                lastListeningRecorded = now
             }
         }
+        if (error == null && failedPassage == next &&
+            (player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED)
+        ) {
+            error = "Could not generate narration. Tap play to retry."
+            player.pause()
+        }
         publish()
-        if (generation?.isActive == true || error != null || isFinished() || nextWork(current.timeline) == null) return
+        updateProgressTimer()
+        if (generation?.isActive == true || !needsAudio(REFILL_MS)) return
         generation = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                while (isActive && error == null && !isFinished()) {
-                    val index = nextWork(current.timeline) ?: break
-                    val position = current.timeline.position(index)
-                    val chapter = current.chapters[position.chapter]
-                    try {
-                        Narrator.render(applicationContext, chapter.passages[position.passage], File(folder, "$index.wav"))
-                        rendered.add(index)
-                        evictAudio(current.timeline, folder)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        if (!isActive) return@launch
+            while (isActive && needsAudio(TARGET_BUFFER_MS)) {
+                val current = book ?: break
+                val index = next
+                val position = current.timeline.position(index)
+                val passage = current.chapters[position.chapter].passages[position.passage]
+                val audio = try {
+                    Narrator.prepare(applicationContext, current.id, passage)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (book === current && next == index) {
                         android.util.Log.e("Folio", "Narration failed for passage $index", failure)
-                        failed.add(index)
+                        failedPassage = index
                     }
-                    maintainQueue()
+                    null
+                } catch (failure: LinkageError) {
+                    if (book === current && next == index) {
+                        android.util.Log.e("Folio", "Narrator unavailable", failure)
+                        error = "This device could not load the offline narrator."
+                        player.pause()
+                    }
+                    null
                 }
-            } catch (failure: LinkageError) {
-                if (!isActive) return@launch
-                android.util.Log.e("Folio", "Narrator unavailable", failure)
-                error = "This device could not load the offline narrator."
-                player.pause()
-                publish()
+                // A pause keeps this passage; a jump or book switch may have changed the target.
+                if (audio != null && book === current && next == index) appendPrepared(current, index, audio)
+                maintainQueue()
             }
         }
         generation?.start()
     }
 
-    private fun nextWork(timeline: BookTimeline): Int? =
-        timeline.prefetch(currentIndex()).firstOrNull { it !in rendered && it !in failed }
+    private fun needsAudio(thresholdMs: Long): Boolean {
+        val current = book ?: return false
+        if (!player.playWhenReady || player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE ||
+            error != null || isFinished() || failedPassage == next || next >= current.timeline.size ||
+            ListeningRoom.isClearingAudio(current.id)
+        ) return false
 
-    private fun evictAudio(timeline: BookTimeline, folder: File) {
-        // Retain recent audio across jumps without growing the WAV cache for the whole book.
-        if (rendered.size <= 160) return
-        val protected = timeline.prefetch(currentIndex()).toSet()
-        val oldest = rendered.firstOrNull { it !in first until next && it !in protected } ?: return
-        rendered.remove(oldest)
-        File(folder, "$oldest.wav").delete()
+        val index = currentIndex()
+        if (player.playbackState == Player.STATE_ENDED) return true
+        if (next - index >= MAX_BUFFER_PASSAGES) return false
+        val audioMs = (index until next).sumOf { queuedDurations.getValue(it) }
+        val remainingMs = (audioMs - currentOffset()).coerceAtLeast(0)
+        return remainingMs < thresholdMs * player.playbackParameters.speed
+    }
+
+    private fun updateProgressTimer() {
+        if (!player.isPlaying) {
+            progressUpdates?.cancel()
+            progressUpdates = null
+        } else if (progressUpdates == null) {
+            progressUpdates = scope.launch {
+                while (isActive) {
+                    delay(1_000)
+                    maintainQueue()
+                    save()
+                }
+            }
+        }
     }
 
     private fun isFinished(): Boolean = completed ||
@@ -543,12 +587,10 @@ class NarrationService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        if (ListeningRoom.service === this) ListeningRoom.service = null
         save()
         cuttingOver = true
-        val previous = generation
-        val oldDir = directory
         scope.cancel()
-        CoroutineScope(Dispatchers.IO).launch { previous?.join(); oldDir?.deleteRecursively() }
         if (synthesisWakeLock.isHeld) synthesisWakeLock.release()
         notifications.close()
         session.release()
@@ -558,5 +600,11 @@ class NarrationService : MediaSessionService() {
         )
         book?.let { PlaybackWidget.publish(this, it, ListeningRoom.playback.value) }
         super.onDestroy()
+    }
+
+    private companion object {
+        const val REFILL_MS = 45_000L
+        const val TARGET_BUFFER_MS = 90_000L
+        const val MAX_BUFFER_PASSAGES = 64
     }
 }
