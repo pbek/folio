@@ -26,6 +26,10 @@ else
   if [[ "$*" == 'shell getprop sys.boot_completed' ]]; then
     echo 1
   fi
+  if [[ "$1" == install && -n "${INSTALL_FAILURE:-}" ]]; then
+    printf 'adb: failed to install APK: Failure [%s]\n' "$INSTALL_FAILURE" >&2
+    exit 1
+  fi
 fi
 EOF
 cat > "$temporary/bin/record-device" <<'EOF'
@@ -81,6 +85,34 @@ for recipe in deploy-dev run; do
     exit 1
   fi
 done
+
+for failure in INSTALL_FAILED_UPDATE_INCOMPATIBLE INSTALL_FAILED_INSUFFICIENT_STORAGE; do
+  : > "$COMMAND_LOG"
+  if (cd "$temporary/project" && INSTALL_FAILURE="$failure" just deploy-dev) > "$temporary/output" 2>&1; then
+    echo "Expected deployment to fail with $failure" >&2
+    exit 1
+  fi
+  assert_log 'phone:adb install -r app/build/outputs/apk/debug/app-debug.apk'
+  if grep -Eq ':adb (uninstall |shell am start )' "$COMMAND_LOG"; then
+    echo 'Deployment uninstalled or launched the app after a failed install' >&2
+    exit 1
+  fi
+  grep -Fq "$failure" "$temporary/output"
+  if [[ "$failure" == INSTALL_FAILED_UPDATE_INCOMPATIBLE ]]; then
+    grep -Fq 'signed with a different key' "$temporary/output"
+    grep -Fq 'just uninstall-dev' "$temporary/output"
+    grep -Fq "deletes Folio Dev's local data" "$temporary/output"
+  elif grep -Fq 'just uninstall-dev' "$temporary/output"; then
+    echo 'Deployment recommended uninstalling for an unrelated ADB error' >&2
+    exit 1
+  fi
+done
+
+: > "$COMMAND_LOG"
+(cd "$temporary/project" && just uninstall-dev)
+assert_log 'phone:adb uninstall app.folio.reader.dev'
+(cd "$temporary/project" && ADB_FAIL=1 ANDROID_SERIAL=emulator-5554 just uninstall-dev)
+assert_log 'emulator-5554:adb uninstall app.folio.reader.dev'
 
 cat >> "$DEVICE_FIXTURE" <<'EOF'
 second-phone device usb:1-5 product:phone model:Pixel_8 transport_id:6

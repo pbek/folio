@@ -50,6 +50,11 @@ unique USB target, and honors `ANDROID_SERIAL`. For the API 36 emulator, run
 `just start-emulator` in a separate shell, then use its serial, for example
 `ANDROID_SERIAL=emulator-5554 just deploy-dev`.
 
+If Folio Dev was installed with a different signing key (for example, from
+another build machine), Android requires a build signed with the original key
+to keep the app's data. Otherwise, run `just uninstall-dev` on the same device
+and then retry `just deploy-dev`. Uninstalling deletes Folio Dev's local data.
+
 The first build fetches and verifies the upstream model and Android library
 (roughly 400 MB combined). The debug APK is
 `app/build/outputs/apk/debug/app-debug.apk`. It includes the narrator and

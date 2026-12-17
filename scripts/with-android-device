@@ -30,7 +30,7 @@ fi
 if [[ ${#usb_serials[@]} -eq 1 ]]; then
   ANDROID_SERIAL="${usb_serials[0]}"
 else
-  echo 'Select the Android device to deploy to:' >&2
+  echo 'Select the Android device:' >&2
   for index in "${!serials[@]}"; do
     printf '  %d) %s\n' "$((index + 1))" "${labels[$index]}" >&2
   done
@@ -54,5 +54,5 @@ else
 fi
 
 export ANDROID_SERIAL
-printf 'Deploying to %s\n' "$ANDROID_SERIAL" >&2
+printf 'Using Android device %s\n' "$ANDROID_SERIAL" >&2
 exec "$@"
