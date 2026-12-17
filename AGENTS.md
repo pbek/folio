@@ -1,0 +1,17 @@
+# Repository instructions
+
+## Commit messages
+
+Use a short, imperative subject in the form `type: description`. Start the
+description with a lowercase verb and omit the trailing period. Preserve the
+capitalization of names such as Folio Dev.
+
+Use the prefixes already established in this repository:
+
+- `feat:` for new features
+- `fix:` for bug fixes
+- `docs:` for documentation changes
+- `ci:` for CI and release workflow changes
+
+Examples: `feat: add a cover-art playback widget` and
+`fix: label the development app Folio Dev`.
