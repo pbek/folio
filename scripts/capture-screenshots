@@ -4,29 +4,13 @@ set -euo pipefail
 destination=fastlane/metadata/android/en-US/images/phoneScreenshots
 output=app/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected
 
-if [[ ${1:-} != --update ]]; then
-    serial=${ANDROID_SERIAL:-}
-    if [[ -z $serial ]]; then
-        mapfile -t emulators < <(adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" { print $1 }')
-        if [[ ${#emulators[@]} -ne 1 ]]; then
-            echo 'Start an Android emulator and set ANDROID_SERIAL if more than one is running.' >&2
-            exit 1
-        fi
-        serial=${emulators[0]}
-    fi
-    if [[ ! $serial =~ ^emulator-[0-9]+$ ]]; then
-        echo 'Screenshot capture requires an emulator, not a physical phone.' >&2
-        exit 1
-    fi
-    export ANDROID_SERIAL=$serial
-    timeout 300 adb wait-for-device
-    timeout 300 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
-    adb shell input keyevent KEYCODE_WAKEUP
-    adb shell wm dismiss-keyguard
-    prior_size=$(adb shell wm size | tr -d '\r' | sed -n 's/^Override size: //p')
-    prior_density=$(adb shell wm density | tr -d '\r' | sed -n 's/^Override density: //p')
-    prior_font=$(adb shell settings get system font_scale | tr -d '\r')
-    restore_display() {
+emulator_pid=
+restore_display=false
+cleanup() {
+    if [[ -n $emulator_pid ]]; then
+        kill "$emulator_pid" 2>/dev/null || true
+        wait "$emulator_pid" || true
+    elif [[ $restore_display == true ]]; then
         adb shell wm size "${prior_size:-reset}" || true
         adb shell wm density "${prior_density:-reset}" || true
         if [[ $prior_font == null ]]; then
@@ -34,20 +18,77 @@ if [[ ${1:-} != --update ]]; then
         else
             adb shell settings put system font_scale "$prior_font" || true
         fi
-    }
-    trap restore_display EXIT
-    adb shell wm size 1080x2400
-    adb shell wm density 420
-    adb shell settings put system font_scale 1.0
-    # Reset only the isolated screenshot application, never the development app.
-    if adb shell pm path app.folio.reader.screenshots | grep '^package:' >/dev/null; then
-        adb shell pm clear app.folio.reader.screenshots
     fi
-    ./gradlew --no-daemon --no-configuration-cache :app:connectedDebugAndroidTest \
-        -PfolioScreenshots=true \
-        -Pandroid.testInstrumentationRunnerArguments.class=app.folio.reader.FolioScreenshotTest \
-        -Pandroid.testInstrumentationRunnerArguments.useTestStorageService=true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+serial=${ANDROID_SERIAL:-}
+if [[ -z $serial ]]; then
+    devices=$(adb devices)
+    mapfile -t emulators < <(awk '$1 ~ /^emulator-[0-9]+$/ { print $1 }' <<< "$devices")
+    case ${#emulators[@]} in
+        0)
+            just create-avd
+            serial=emulator-5554
+            echo "Starting folio-api36 on $serial for screenshot capture."
+            ANDROID_AVD_HOME="${DEVENV_ROOT:-$PWD}/.devenv/state/avd" \
+                env -u LD_LIBRARY_PATH emulator -avd folio-api36 -port 5554 \
+                -no-window -no-audio -no-snapshot -no-boot-anim -read-only -gpu swiftshader &
+            emulator_pid=$!
+            ;;
+        1)
+            serial=${emulators[0]}
+            ;;
+        *)
+            echo 'More than one Android emulator is running. Set ANDROID_SERIAL to the one to use.' >&2
+            exit 1
+            ;;
+    esac
 fi
+if [[ ! $serial =~ ^emulator-[0-9]+$ ]]; then
+    echo 'Screenshot capture requires an emulator, not a physical phone. Unset ANDROID_SERIAL to select or start an emulator automatically.' >&2
+    exit 1
+fi
+export ANDROID_SERIAL=$serial
+
+deadline=$((SECONDS + 300))
+while :; do
+    if [[ -n $emulator_pid ]] && ! kill -0 "$emulator_pid" 2>/dev/null; then
+        echo 'The screenshot emulator exited before Android finished booting.' >&2
+        exit 1
+    fi
+    if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]] &&
+        adb shell cmd package path android >/dev/null 2>&1; then
+        break
+    fi
+    if (( SECONDS >= deadline )); then
+        echo "Timed out waiting for Android to boot on $serial." >&2
+        exit 1
+    fi
+    sleep 2
+done
+
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+if [[ -z $emulator_pid ]]; then
+    prior_size=$(adb shell wm size | tr -d '\r' | sed -n 's/^Override size: //p')
+    prior_density=$(adb shell wm density | tr -d '\r' | sed -n 's/^Override density: //p')
+    prior_font=$(adb shell settings get system font_scale | tr -d '\r')
+    restore_display=true
+fi
+adb shell wm size 1080x2400
+adb shell wm density 420
+adb shell settings put system font_scale 1.0
+# Reset only the isolated screenshot application, never the development app.
+if adb shell pm path app.folio.reader.screenshots | grep '^package:' >/dev/null; then
+    adb shell pm clear app.folio.reader.screenshots
+fi
+./gradlew --no-daemon --no-configuration-cache :app:connectedDebugAndroidTest \
+    -PfolioScreenshots=true \
+    -Pandroid.testInstrumentationRunnerArguments.class=app.folio.reader.FolioScreenshotTest \
+    -Pandroid.testInstrumentationRunnerArguments.useTestStorageService=true
 
 shopt -s nullglob
 captures=("$output"/*/folio)

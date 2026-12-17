@@ -120,13 +120,13 @@ second EPUB, then use **Library** to reopen the first at its saved position.
 
 ### Regenerate the screenshots
 
-Start a portrait API 36 emulator with `devenv shell -- just start-emulator`,
-then run `devenv shell -- just update-fdroid-screenshots` in another terminal.
-Set `ANDROID_SERIAL` if more than one emulator is running. The instrumented
-test seeds an isolated screenshot app with fictional EPUBs and bookmarks,
-then writes WebP captures. The update recipe copies them into the Fastlane
-store metadata directory used by the README. To capture without updating
-tracked files, use `just capture-fdroid-screenshots` in the devenv shell.
+Run `devenv shell -- just regenerate-screenshots`. If no emulator is running,
+the recipe starts a headless API 36 emulator and shuts it down when finished.
+Set `ANDROID_SERIAL` to an emulator's serial if more than one is running.
+The instrumented test seeds an isolated screenshot app with fictional EPUBs
+and bookmarks. The recipe copies the WebP captures into the Fastlane store
+metadata directory used by the README. To capture without updating tracked
+files, use `just capture-fdroid-screenshots` in the devenv shell.
 
 ### Continuous release signing
 

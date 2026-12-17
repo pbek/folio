@@ -62,6 +62,10 @@ dependencies {
     implementation("org.readium.kotlin-toolkit:readium-streamer:3.2.0")
     implementation("org.jsoup:jsoup:1.19.1")
     implementation(files(narratorDir.map { it.file("sherpa-onnx-1.13.8.aar") }).builtBy(fetchNarrator))
+    if (folioScreenshots.get()) {
+        // AndroidX Test's bitmap capture needs 1.2.0; AGP aligns it with the app runtime.
+        debugRuntimeOnly("androidx.concurrent:concurrent-futures-ktx:1.2.0")
+    }
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

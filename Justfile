@@ -63,23 +63,25 @@ check: test-deploy-device
 check-release: test-deploy-device
     ./gradlew testDebugUnitTest lintDebug assembleRelease
 
-# Capture deterministic WebP screenshots on the selected emulator.
+# Capture demo screenshots without updating the tracked images.
 capture-fdroid-screenshots:
     bash scripts/capture-screenshots
 
-# Refresh the store assets; the README directly embeds these same files.
-update-fdroid-screenshots: capture-fdroid-screenshots
+alias update-fdroid-screenshots := regenerate-screenshots
+
+# Regenerate the README and F-Droid screenshots with demo data.
+regenerate-screenshots:
     bash scripts/capture-screenshots --update
 
 create-avd:
-    mkdir -p "$DEVENV_ROOT/.devenv/state/avd"
-    export ANDROID_AVD_HOME="$DEVENV_ROOT/.devenv/state/avd"; \
+    export ANDROID_AVD_HOME="${DEVENV_ROOT:-$PWD}/.devenv/state/avd"; \
+      mkdir -p "$ANDROID_AVD_HOME"; \
       if ! avdmanager list avd | grep -q 'Name: folio-api36'; then \
         echo no | avdmanager create avd --name folio-api36 \
           --package 'system-images;android-36;google_apis;x86_64' --device pixel_6; \
       fi
 
 start-emulator: create-avd
-    export ANDROID_AVD_HOME="$DEVENV_ROOT/.devenv/state/avd"; \
+    export ANDROID_AVD_HOME="${DEVENV_ROOT:-$PWD}/.devenv/state/avd"; \
       unset LD_LIBRARY_PATH; \
       emulator -avd folio-api36 -no-snapshot -no-boot-anim
