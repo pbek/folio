@@ -275,9 +275,17 @@ private fun BookPlayer(book: Book, state: Playback, read: () -> Unit, send: (Str
                 Text("≈ ${number.format(wordsRead)} / ${number.format(chapter.words)} words",
                     color = Muted, fontSize = 12.sp)
             }
-            TextButton(onClick = { send("speed", 0) }) {
-                Text(String.format(Locale.US, "%.2f×", state.speed), modifier = Modifier.semantics {
-                    contentDescription = "Playback speed ${state.speed}; tap to change"
+            IconButton(onClick = { send("speed", -1) }, enabled = state.speed > MIN_PLAYBACK_SPEED) {
+                Text("−", fontSize = 20.sp, modifier = Modifier.semantics {
+                    contentDescription = "Decrease playback speed"
+                })
+            }
+            Text(String.format(Locale.US, "%.2f×", state.speed), color = Paper, modifier = Modifier.semantics {
+                contentDescription = "Playback speed ${state.speed} times"
+            })
+            IconButton(onClick = { send("speed", 1) }, enabled = state.speed < MAX_PLAYBACK_SPEED) {
+                Text("+", fontSize = 20.sp, modifier = Modifier.semantics {
+                    contentDescription = "Increase playback speed"
                 })
             }
         }

@@ -10,6 +10,7 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -21,6 +22,7 @@ import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -37,6 +39,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+internal const val DEFAULT_PLAYBACK_SPEED = 0.95f
+internal const val MIN_PLAYBACK_SPEED = 0.50f
+internal const val MAX_PLAYBACK_SPEED = 2.00f
+
 internal data class Playback(
     val chapter: Int = 0,
     val passage: Int = 0,
@@ -46,7 +52,7 @@ internal data class Playback(
     val finished: Boolean = false,
     val canSkipBack: Boolean = false,
     val canSkipForward: Boolean = false,
-    val speed: Float = 1f,
+    val speed: Float = DEFAULT_PLAYBACK_SPEED,
     val passageProgress: Float = 0f,
     val error: String? = null,
 )
@@ -203,6 +209,11 @@ class NarrationService : MediaSessionService() {
                              Player.EVENT_PLAYBACK_STATE_CHANGED)) save()
                 }
 
+                override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                    if (cuttingOver) return
+                    book?.let { storage.saveSpeed(it, playbackParameters.speed) }
+                }
+
                 override fun onPlayerError(error: PlaybackException) {
                     this@NarrationService.error = "Playback stopped. Tap play to retry."
                     player.pause()
@@ -239,24 +250,26 @@ class NarrationService : MediaSessionService() {
             widgetControl(intent.getIntExtra("argument", 0))
             return START_NOT_STICKY
         }
-        if (book == null && intent?.action in setOf("chapter", "skip", "toggle", "speed")) openSelection()
+        if (book == null && intent?.action in setOf("chapter", "skip", "toggle")) openSelection()
         when (intent?.action) {
             "open" -> openSelection()
             "chapter" -> selectChapter(intent.getIntExtra("argument", 0))
             "skip" -> skip(intent.getIntExtra("argument", 0))
             "toggle" -> toggle()
-            "speed" -> {
-                player.setPlaybackSpeed(when (player.playbackParameters.speed) {
-                    1f -> 1.15f
-                    1.15f -> 1.3f
-                    1.3f -> 0.85f
-                    else -> 1f
-                })
-                publish()
-            }
+            "speed" -> stepSpeed(intent.getIntExtra("argument", 0))
             else -> return super.onStartCommand(intent, flags, startId)
         }
         return START_NOT_STICKY
+    }
+
+    private fun stepSpeed(direction: Int) {
+        if (direction != -1 && direction != 1) return
+        openSelection()
+        if (book == null) return
+        val percent = (player.playbackParameters.speed * 100).roundToInt()
+        val speed = ((percent + direction * SPEED_STEP_PERCENT) / 100f)
+            .coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED)
+        player.setPlaybackSpeed(speed)
     }
 
     private fun toggle() {
@@ -343,6 +356,7 @@ class NarrationService : MediaSessionService() {
         book = current
         lastListeningRecorded = 0L
         resetPlayer(current.timeline.index(position), position.offsetMs, position.finished)
+        player.setPlaybackSpeed(storage.speed(current))
         persisted = current.id to position
         cuttingOver = false
         maintainQueue()
@@ -603,6 +617,7 @@ class NarrationService : MediaSessionService() {
     }
 
     private companion object {
+        const val SPEED_STEP_PERCENT = 5
         const val REFILL_MS = 45_000L
         const val TARGET_BUFFER_MS = 90_000L
         const val MAX_BUFFER_PASSAGES = 64

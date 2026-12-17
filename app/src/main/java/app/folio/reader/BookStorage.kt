@@ -107,6 +107,12 @@ internal class BookStorage(private val context: Context) {
 
     fun position(book: Book): BookPosition = bookmark(book.id) ?: BookPosition()
 
+    fun speed(book: Book): Float = prefs.getFloat("speed:${book.id}", DEFAULT_PLAYBACK_SPEED)
+
+    fun saveSpeed(book: Book, speed: Float) {
+        prefs.edit().putFloat("speed:${book.id}", speed).apply()
+    }
+
     fun recordListening(book: Book, now: Long) {
         prefs.edit().putLong("listened:${book.id}", now).apply()
     }
