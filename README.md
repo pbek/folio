@@ -30,10 +30,10 @@ They can coexist, but each has its own library and bookmarks.
 
 ## Screenshots
 
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.webp" alt="Audiobook player with cover art" width="220">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.webp" alt="Read along with the narrated passage highlighted" width="220">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.webp" alt="Offline library with saved listening positions" width="220">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.webp" alt="Local and Calibre-Web book sources" width="220">
+| Player | Read along | Offline library | Book sources |
+| :---: | :---: | :---: | :---: |
+| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.webp" alt="Audiobook player with cover art" width="170"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.webp" alt="Reader with the narrated passage highlighted" width="170"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.webp" alt="Library with saved listening positions" width="170"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.webp" alt="Source picker with local files and Calibre-Web" width="170"> |
+| Listen and skip between passages. | Follow the highlighted text as it’s narrated. | Pick up each book where you left off. | Open a local EPUB or browse Calibre-Web. |
 
 ## Build and run
 
