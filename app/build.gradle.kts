@@ -23,11 +23,19 @@ android {
         targetSdk = 36
         versionCode = folioVersionCode.get()
         versionName = folioVersionName.get()
+        manifestPlaceholders["appLabel"] = "Folio"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk.abiFilters += listOf("arm64-v8a", "x86_64")
     }
     buildTypes {
-        debug { applicationIdSuffix = if (folioScreenshots.get()) ".screenshots" else ".dev" }
+        debug {
+            if (folioScreenshots.get()) {
+                applicationIdSuffix = ".screenshots"
+            } else {
+                applicationIdSuffix = ".dev"
+                manifestPlaceholders["appLabel"] = "Folio Dev"
+            }
+        }
     }
     buildFeatures { compose = true }
     compileOptions {

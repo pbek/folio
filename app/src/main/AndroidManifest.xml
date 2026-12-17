@@ -7,7 +7,7 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/folio_mark"
-        android:label="Folio"
+        android:label="${appLabel}"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.Folio">
         <activity android:name=".MainActivity" android:exported="true">
