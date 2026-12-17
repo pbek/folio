@@ -9,7 +9,7 @@ import java.security.MessageDigest
 
 internal data class NarrationAudio(val file: File, val durationMs: Long)
 
-internal class NarrationCache(private val folder: File) {
+internal class NarrationCache(private val folder: File, private val voice: NarrationVoice = heartVoice) {
     fun find(passage: Passage): NarrationAudio? = find(fileFor(passage))
 
     // The narrator serializes writes. Reads can run concurrently because files are published atomically.
@@ -31,7 +31,7 @@ internal class NarrationCache(private val folder: File) {
 
     private fun fileFor(passage: Passage): File {
         // Bump the version when the model, voice, or audio format changes.
-        val key = "kokoro-v1.0-heart-wav1:${passage.pauseMs}:${passage.text}"
+        val key = "${voice.cacheKey}:${passage.pauseMs}:${passage.text}"
         val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).toHexString()
         return File(folder, "$hash.wav")
     }

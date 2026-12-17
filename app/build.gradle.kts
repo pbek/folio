@@ -57,6 +57,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-session:1.8.0")
+    implementation("androidx.work:work-runtime:2.12.0")
+    implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.readium.kotlin-toolkit:readium-streamer:3.2.0")
     implementation("org.jsoup:jsoup:1.19.1")
     implementation(files(narratorDir.map { it.file("sherpa-onnx-1.13.8.aar") }).builtBy(fetchNarrator))

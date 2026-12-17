@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
         var sourcesOpen by rememberSaveable { mutableStateOf(false) }
         var libraryOpen by rememberSaveable { mutableStateOf(false) }
         var readerOpen by rememberSaveable { mutableStateOf(false) }
+        var voicesOpen by rememberSaveable { mutableStateOf(false) }
         fun showBook(value: Book) {
             books.select(value)
             ListeningRoom.book.value = value
@@ -148,6 +149,12 @@ class MainActivity : ComponentActivity() {
             return
         }
         val readingBook = book
+        if (voicesOpen && readingBook != null) {
+            key(readingBook.id) {
+                VoicePicker(readingBook, playback, books, close = { voicesOpen = false })
+            }
+            return
+        }
         if (readerOpen && readingBook != null) {
             key(readingBook.id) {
                 ReaderScreen(readingBook, playback, close = { readerOpen = false },
@@ -188,7 +195,7 @@ class MainActivity : ComponentActivity() {
                             Text("Try the sample book")
                         }
                     } else {
-                        BookPlayer(current, playback, read = { readerOpen = true },
+                        BookPlayer(current, playback, read = { readerOpen = true }, voices = { voicesOpen = true },
                             send = { action, index -> ListeningRoom.send(this@MainActivity, action, index) })
                     }
                     importError?.let { ErrorCard(it) }
@@ -201,7 +208,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BookPlayer(book: Book, state: Playback, read: () -> Unit, send: (String, Int) -> Unit) {
+private fun BookPlayer(book: Book, state: Playback, read: () -> Unit, voices: () -> Unit, send: (String, Int) -> Unit) {
     val chapterIndex = state.chapter.coerceIn(book.chapters.indices)
     val chapter = book.chapters[chapterIndex]
     val number = remember { NumberFormat.getIntegerInstance() }
@@ -269,7 +276,9 @@ private fun BookPlayer(book: Book, state: Playback, read: () -> Unit, send: (Str
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Heart · English (US)", color = Muted, fontSize = 13.sp)
+                TextButton(onClick = voices, contentPadding = PaddingValues(0.dp)) {
+                    Text("Narrator: ${state.voice.name}", fontSize = 13.sp)
+                }
                 Text("Passage ${state.passage.coerceIn(chapter.passages.indices) + 1} of ${chapter.passages.size}",
                     color = Muted, fontSize = 12.sp)
                 Text("≈ ${number.format(wordsRead)} / ${number.format(chapter.words)} words",

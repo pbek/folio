@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Run with the sherpa-onnx v1.13.8 offline TTS executable and ffmpeg.
+tts="${1:?usage: render-voice-previews /path/to/sherpa-onnx-offline-tts [speaker ...]}"
+shift
+if (( $# == 0 )); then set -- {0..27}; fi
+cd "$(dirname "$0")/.."
+model=app/build/narrator/assets/kokoro
+destination=app/src/main/assets/voice-previews
+sample='Mara stopped at the end of the pier. Across the inlet, in the empty lighthouse, someone had lit a lantern. “It hasn’t burned in years,” said Elias. “Then someone has been waiting a very long time.”'
+work="$(mktemp -d)"
+trap 'rm -r -- "$work"' EXIT
+mkdir -p "$destination"
+
+for speaker in "$@"; do
+  language=en-us
+  if (( speaker >= 20 )); then language=en; fi
+  "$tts" --kokoro-model="$model/model.onnx" --kokoro-voices="$model/voices.bin" \
+    --kokoro-tokens="$model/tokens.txt" --kokoro-data-dir="$model/espeak-ng-data" \
+    --kokoro-lexicon="$model/lexicon-us-en.txt" --kokoro-lang="$language" \
+    --num-threads=4 --sid="$speaker" --output-filename="$work/preview.wav" "$sample"
+  ffmpeg -nostdin -hide_banner -loglevel error -y -i "$work/preview.wav" \
+    -map_metadata -1 -ac 1 -b:a 48k "$destination/kokoro-$speaker.mp3"
+done

@@ -17,9 +17,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.k2fsa.sherpa.onnx.OfflineTts
+import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -53,6 +55,7 @@ internal data class Playback(
     val canSkipBack: Boolean = false,
     val canSkipForward: Boolean = false,
     val speed: Float = DEFAULT_PLAYBACK_SPEED,
+    val voice: NarrationVoice = heartVoice,
     val passageProgress: Float = 0f,
     val error: String? = null,
 )
@@ -85,6 +88,7 @@ internal object ListeningRoom {
 internal object Narrator {
     private val lock = Mutex()
     private var engine: OfflineTts? = null
+    private var downloadedEngine = false
 
     private fun audioFolder(context: Context) = File(context.filesDir, "narration")
 
@@ -105,34 +109,77 @@ internal object Narrator {
         }
     }
 
-    suspend fun prepare(context: Context, bookId: String, passage: Passage) = withContext(Dispatchers.IO) {
-        val cache = NarrationCache(File(audioFolder(context), bookId))
+    suspend fun prepare(context: Context, bookId: String, passage: Passage, voice: NarrationVoice) = withContext(Dispatchers.IO) {
+        val cache = NarrationCache(File(audioFolder(context), bookId), voice)
         cache.find(passage)?.let { return@withContext it }
         lock.withLock {
             cache.getOrRender(passage) { file ->
-                val tts = engine ?: OfflineTts(
-                    context.assets,
-                    OfflineTtsConfig(
-                        model = OfflineTtsModelConfig(
-                            kokoro = OfflineTtsKokoroModelConfig(
-                                model = "kokoro/model.onnx",
-                                voices = "kokoro/voices.bin",
-                                tokens = "kokoro/tokens.txt",
-                                dataDir = phonemizer(context),
-                                lexicon = "kokoro/lexicon-us-en.txt",
-                                lang = "en-us",
-                            ),
-                            numThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4),
-                        ),
-                    ),
-                ).also { engine = it }
-                val audio = passage.text.takeIf(String::isNotBlank)?.let { tts.generate(it, sid = 3) }
-                val rate = audio?.sampleRate ?: tts.sampleRate()
-                val samples = audio?.samples ?: FloatArray(0)
-                check(audio == null || samples.isNotEmpty()) { "The narrator returned empty audio." }
-                writeWav(file, samples, rate, passage.pauseMs)
+                render(context, passage, voice, file)
             }
         }
+    }
+
+    suspend fun preview(context: Context, passage: Passage, voice: NarrationVoice, file: File) =
+        withContext(Dispatchers.IO) { lock.withLock { render(context, passage, voice, file) } }
+
+    suspend fun releaseDownloadedModel() = lock.withLock {
+        if (downloadedEngine) {
+            engine?.free()
+            engine = null
+        }
+    }
+
+    private fun render(context: Context, passage: Passage, voice: NarrationVoice, file: File) {
+        if (engine != null && downloadedEngine != voice.downloadable) {
+            engine?.free()
+            engine = null
+        }
+        val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+        val tts = engine ?: if (voice.downloadable) {
+            check(ModelDownloads.isInstalled(context))
+            val directory = ModelDownloads.directory(context)
+            OfflineTts(config = OfflineTtsConfig(model = OfflineTtsModelConfig(
+                supertonic = OfflineTtsSupertonicModelConfig(
+                    durationPredictor = File(directory, "duration_predictor.int8.onnx").path,
+                    textEncoder = File(directory, "text_encoder.int8.onnx").path,
+                    vectorEstimator = File(directory, "vector_estimator.int8.onnx").path,
+                    vocoder = File(directory, "vocoder.int8.onnx").path,
+                    ttsJson = File(directory, "tts.json").path,
+                    unicodeIndexer = File(directory, "unicode_indexer.bin").path,
+                    voiceStyle = File(directory, "voice.bin").path,
+                ),
+                numThreads = threads,
+            )))
+        } else {
+            OfflineTts(
+                context.assets,
+                OfflineTtsConfig(
+                    model = OfflineTtsModelConfig(
+                        kokoro = OfflineTtsKokoroModelConfig(
+                            model = "kokoro/model.onnx",
+                            voices = "kokoro/voices.bin",
+                            tokens = "kokoro/tokens.txt",
+                            dataDir = phonemizer(context),
+                            lexicon = "kokoro/lexicon-us-en.txt",
+                            lang = "en-us",
+                        ),
+                        numThreads = threads,
+                    ),
+                ),
+            )
+        }
+        engine = tts
+        downloadedEngine = voice.downloadable
+        val audio = passage.text.takeIf(String::isNotBlank)?.let {
+            if (voice == heartVoice) tts.generate(it, sid = voice.speaker)
+            else tts.generateWithConfig(it, GenerationConfig(
+                sid = voice.speaker,
+                numSteps = if (voice.downloadable) 8 else 5,
+                extra = mapOf("lang" to if (voice.language == "en-GB") "en" else voice.language.lowercase()),
+            ))
+        }
+        check(audio == null || audio.samples.isNotEmpty()) { "The narrator returned empty audio." }
+        writeWav(file, audio?.samples ?: FloatArray(0), audio?.sampleRate ?: tts.sampleRate(), passage.pauseMs)
     }
 
     // Sherpa reads the ONNX weights from assets, but eSpeak requires a real directory.
@@ -164,6 +211,7 @@ class NarrationService : MediaSessionService() {
     private lateinit var session: MediaSession
     private lateinit var storage: BookStorage
     private var book: Book? = null
+    private var voice = heartVoice
     private var cursor = 0
     private var offsetMs = 0L
     private var completed = false
@@ -241,6 +289,9 @@ class NarrationService : MediaSessionService() {
         session = MediaSession.Builder(this, controls).setSessionActivity(notifications.openApp).build()
         addSession(session)
         ListeningRoom.service = this
+        scope.launch {
+            ModelDownloads.status.collect { refreshVoice() }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
@@ -257,6 +308,10 @@ class NarrationService : MediaSessionService() {
             "skip" -> skip(intent.getIntExtra("argument", 0))
             "toggle" -> toggle()
             "speed" -> stepSpeed(intent.getIntExtra("argument", 0))
+            "voice" -> {
+                openSelection()
+                refreshVoice()
+            }
             else -> return super.onStartCommand(intent, flags, startId)
         }
         return START_NOT_STICKY
@@ -351,13 +406,41 @@ class NarrationService : MediaSessionService() {
         val current = ListeningRoom.book.value ?: return
         if (book?.id == current.id) return
         save()
-        val position = storage.position(current)
+        val selectedVoice = storage.availableVoice(current)
+        val position = storage.position(current).let {
+            if (selectedVoice == storage.voice(current)) it else {
+                it.copy(offsetMs = 0).also { position -> storage.saveVoice(current, selectedVoice, position) }
+            }
+        }
         cuttingOver = true
         book = current
+        voice = selectedVoice
         lastListeningRecorded = 0L
         resetPlayer(current.timeline.index(position), position.offsetMs, position.finished)
         player.setPlaybackSpeed(storage.speed(current))
         persisted = current.id to position
+        cuttingOver = false
+        maintainQueue()
+    }
+
+    internal fun pauseForPreview() {
+        player.pause()
+    }
+
+    internal fun refreshVoice() {
+        val current = book ?: return
+        val selected = storage.availableVoice(current)
+        if (selected == voice) return
+        val index = currentIndex()
+        val finished = isFinished()
+        val resume = player.playWhenReady && !finished
+        val position = current.timeline.position(index).copy(finished = finished)
+        voice = selected
+        storage.saveVoice(current, voice, position)
+        persisted = current.id to position
+        cuttingOver = true
+        resetPlayer(index, 0, finished)
+        if (resume) requestPlayback()
         cuttingOver = false
         maintainQueue()
     }
@@ -495,20 +578,21 @@ class NarrationService : MediaSessionService() {
             while (isActive && needsAudio(TARGET_BUFFER_MS)) {
                 val current = book ?: break
                 val index = next
+                val selectedVoice = voice
                 val position = current.timeline.position(index)
                 val passage = current.chapters[position.chapter].passages[position.passage]
                 val audio = try {
-                    Narrator.prepare(applicationContext, current.id, passage)
+                    Narrator.prepare(applicationContext, current.id, passage, selectedVoice)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    if (book === current && next == index) {
+                    if (book === current && voice == selectedVoice && next == index) {
                         android.util.Log.e("Folio", "Narration failed for passage $index", failure)
                         failedPassage = index
                     }
                     null
                 } catch (failure: LinkageError) {
-                    if (book === current && next == index) {
+                    if (book === current && voice == selectedVoice && next == index) {
                         android.util.Log.e("Folio", "Narrator unavailable", failure)
                         error = "This device could not load the offline narrator."
                         player.pause()
@@ -516,7 +600,9 @@ class NarrationService : MediaSessionService() {
                     null
                 }
                 // A pause keeps this passage; a jump or book switch may have changed the target.
-                if (audio != null && book === current && next == index) appendPrepared(current, index, audio)
+                if (audio != null && book === current && voice == selectedVoice && next == index) {
+                    appendPrepared(current, index, audio)
+                }
                 maintainQueue()
             }
         }
@@ -586,6 +672,7 @@ class NarrationService : MediaSessionService() {
             canSkipBack = index > 0,
             canSkipForward = book?.let { index < it.timeline.size - 1 } ?: false,
             speed = player.playbackParameters.speed,
+            voice = voice,
             passageProgress = if (player.duration > 0) (currentOffset().toFloat() / player.duration).coerceIn(0f, 1f) else 0f,
             error = error,
         )

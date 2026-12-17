@@ -58,5 +58,21 @@ class NarrationCacheTest {
         assertEquals(244L, audio.file.length())
     }
 
+    @Test fun `voice changes keep the original Heart cache and isolate other narrators`() {
+        val folder = temporary.newFolder()
+        val passage = Passage("Hello", 0)
+        val heart = NarrationCache(folder).getOrRender(passage, ::render)
+        assertEquals("8bc1fcc1ff2280320fa5a8e99c066564bdf109566bc5757608c080a373eb353a.wav",
+            heart.file.name)
+        val bella = NarrationCache(folder, checkNotNull(narrationVoice("kokoro:bella")))
+        assertNull(bella.find(passage))
+        bella.getOrRender(passage, ::render)
+        assertEquals(heart, NarrationCache(folder, heartVoice).find(passage))
+        val english = NarrationCache(folder, checkNotNull(narrationVoice("supertonic:en:F1")))
+        val german = NarrationCache(folder, checkNotNull(narrationVoice("supertonic:de:F1")))
+        english.getOrRender(passage, ::render)
+        assertNull(german.find(passage))
+    }
+
     private fun render(file: File, pauseMs: Int = 0) = writeWav(file, FloatArray(100), rate = 1_000, pauseMs = pauseMs)
 }

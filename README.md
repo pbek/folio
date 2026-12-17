@@ -1,9 +1,8 @@
 # Folio
 
 Folio turns a DRM-free EPUB into a single-narrator audiobook. It uses Readium for
-EPUB metadata and reading order, and **Kokoro-82M v1.0 (FP32), Heart (`af_heart`)**
-through sherpa-onnx for local American English narration. Network access is
-only needed to browse and download from an ebook source.
+EPUB metadata and reading order, and sherpa-onnx for local narration. Folio
+ships with **Kokoro-82M v1.0 (FP32)** and defaults to the Heart voice.
 
 ## Install on Android
 
@@ -69,9 +68,17 @@ Open a DRM-free EPUB or try the built-in sample and press play. Folio buffers
 upcoming passages in reading order and stops starting new passages when you
 pause. It saves every generated passage on the device so you can replay it
 without synthesis, including after restarting the app. Saved audio uses about
-165 MiB per hour of narration. Folio preserves pauses at paragraph and scene
+165 MiB per hour with Kokoro. Folio preserves pauses at paragraph and scene
 breaks. An uncached jump, or a device that can't synthesize as fast as you
 listen, can still need a moment to catch up.
+
+Tap **Narrator** in the player to choose and preview 28 built-in American and
+British English voices. **Preview this passage** auditions an installed
+voice on your book without changing its narrator. Folio saves your choice per
+book. **Supertonic 3** offers 10 voices across 31 languages as one optional
+129 MB download. Its catalog previews use short online samples; after
+installation, book narration and passage previews work offline. Use
+**Manage downloads** to see or remove the model.
 
 Use **Back a passage** or **Skip passage** to move within the text, or choose a
 chapter to jump to its start. The player shows each chapter's word count and

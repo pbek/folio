@@ -107,6 +107,42 @@ internal class BookStorage(private val context: Context) {
 
     fun position(book: Book): BookPosition = bookmark(book.id) ?: BookPosition()
 
+    fun requestVoice(book: Book, voice: NarrationVoice) {
+        prefs.edit().putString("requestedVoice:${book.id}", voice.id).apply()
+    }
+
+    fun voice(book: Book): NarrationVoice =
+        narrationVoice(prefs.getString("voice:${book.id}", null)) ?: heartVoice
+
+    fun requestedVoice(book: Book): NarrationVoice? =
+        narrationVoice(prefs.getString("requestedVoice:${book.id}", null))
+
+    fun availableVoice(book: Book): NarrationVoice {
+        val chosen = requestedVoice(book) ?: voice(book)
+        return if (!chosen.downloadable || ModelDownloads.isInstalled(context)) chosen else {
+            voice(book).takeUnless { it.downloadable } ?: heartVoice
+        }
+    }
+
+    fun saveVoice(book: Book, voice: NarrationVoice, position: BookPosition) {
+        prefs.edit().putString("voice:${book.id}", voice.id)
+            .putString("position:${book.id}", position.serialized()).apply()
+    }
+
+    fun forgetDownloadedVoices() {
+        val edit = prefs.edit()
+        for ((key, value) in prefs.all) {
+            if (value !is String || !value.startsWith("supertonic:")) continue
+            if (key.startsWith("requestedVoice:")) edit.remove(key)
+            if (key.startsWith("voice:")) {
+                val id = key.removePrefix("voice:")
+                edit.remove(key)
+                bookmark(id)?.let { edit.putString("position:$id", it.copy(offsetMs = 0).serialized()) }
+            }
+        }
+        edit.apply()
+    }
+
     fun speed(book: Book): Float = prefs.getFloat("speed:${book.id}", DEFAULT_PLAYBACK_SPEED)
 
     fun saveSpeed(book: Book, speed: Float) {
@@ -118,9 +154,10 @@ internal class BookStorage(private val context: Context) {
     }
 
     fun save(book: Book, position: BookPosition) {
-        val value = "${position.chapter}:${position.passage}:${position.offsetMs}:${position.finished}"
-        prefs.edit().putString("position:${book.id}", value).apply()
+        prefs.edit().putString("position:${book.id}", position.serialized()).apply()
     }
+
+    private fun BookPosition.serialized() = "$chapter:$passage:$offsetMs:$finished"
 
     suspend fun import(uri: Uri): Book = import {
         context.contentResolver.openInputStream(uri) ?: error("This file could not be read.")

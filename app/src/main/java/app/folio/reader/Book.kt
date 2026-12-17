@@ -26,6 +26,7 @@ internal data class Book(
     val chapters: List<Chapter>,
     val cover: Bitmap? = null,
     val id: String,
+    val language: String? = null,
 ) {
     val timeline = BookTimeline(chapters.map { it.passages.size })
 }
@@ -103,6 +104,7 @@ internal suspend fun openBook(context: Context, uri: Uri, id: String): Book = wi
             chapters,
             publication.coverFitting(Size(900, 900)),
             id,
+            publication.metadata.languages.firstOrNull(),
         )
     } finally {
         publication.close()
@@ -161,4 +163,5 @@ internal val sampleBook = Book(
         ).flatMap(::narrationPassages)),
     ),
     id = "sample",
+    language = "en",
 )
