@@ -7,10 +7,9 @@
     <string name="widget_next">Skip passage</string>
     <string name="widget_preparing">Preparing audio…</string>
     <style name="Widget.Folio.Transport" parent="">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:layout_height">48dp</item>
-        <item name="android:padding">10dp</item>
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:padding">8dp</item>
         <item name="android:scaleType">fitCenter</item>
         <item name="android:tint">#EFC294</item>
     </style>
