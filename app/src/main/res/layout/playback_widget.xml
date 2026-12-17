@@ -52,17 +52,17 @@
         android:id="@+id/widget_previous"
         style="@style/Widget.Folio.Transport"
         android:contentDescription="@string/widget_previous"
-        android:src="@android:drawable/ic_media_previous" />
+        android:src="@drawable/playback_widget_previous" />
 
     <ImageView
         android:id="@+id/widget_toggle"
         style="@style/Widget.Folio.Transport"
         android:contentDescription="@string/widget_play"
-        android:src="@android:drawable/ic_media_play" />
+        android:src="@drawable/playback_widget_play" />
 
     <ImageView
         android:id="@+id/widget_next"
         style="@style/Widget.Folio.Transport"
         android:contentDescription="@string/widget_next"
-        android:src="@android:drawable/ic_media_next" />
+        android:src="@drawable/playback_widget_next" />
 </LinearLayout>

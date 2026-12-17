@@ -83,7 +83,7 @@ class PlaybackWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.widget_next, control(1))
                 setOnClickPendingIntent(R.id.widget_toggle, if (title == null) app else control(0))
                 setImageViewResource(R.id.widget_toggle,
-                    if (state.playRequested) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+                    if (state.playRequested) R.drawable.playback_widget_pause else R.drawable.playback_widget_play)
                 setContentDescription(R.id.widget_toggle, context.getString(
                     if (state.playRequested) R.string.widget_pause else R.string.widget_play))
             }
