@@ -59,9 +59,17 @@ test-deploy-device:
 check: test-deploy-device
     ./gradlew testDebugUnitTest lintDebug assembleDebug
 
-# Run the same checks and build the unsigned APK used by continuous releases.
+# Run the same checks and build the unsigned APK used by GitHub releases.
 check-release: test-deploy-device
     ./gradlew testDebugUnitTest lintDebug assembleRelease
+
+# Build the unsigned stable APK that F-Droid will need to reproduce.
+build-fdroid:
+    ./gradlew assembleRelease
+
+# Check the version and required English F-Droid store metadata.
+check-fdroid-metadata:
+    bash scripts/check-fdroid-metadata
 
 # Capture demo screenshots without updating the tracked images.
 capture-fdroid-screenshots:

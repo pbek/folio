@@ -17,7 +17,7 @@
     ndk.enable = false;
     sources.enable = true;
   };
-  packages = [ pkgs.gradle pkgs.just pkgs.curl pkgs.util-linux ];
+  packages = [ pkgs.apksigcopier pkgs.gradle pkgs.just pkgs.curl pkgs.util-linux ];
   enterShell = ''
     echo "Android SDK: $ANDROID_HOME"
     echo "Run 'just' to list build, run, and test recipes."

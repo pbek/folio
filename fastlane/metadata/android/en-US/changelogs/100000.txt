@@ -1,0 +1,1 @@
+First stable release. Listen to DRM-free EPUBs with on-device narration, follow the highlighted text, and resume from saved bookmarks. Import books from Files or Calibre-Web, choose a voice and speed per book, and control playback from the lock screen or home-screen widget.

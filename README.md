@@ -6,12 +6,18 @@ ships with **Kokoro-82M v1.0 (FP32)** and defaults to the Heart voice.
 
 ## Install on Android
 
+Download the versioned APK from the [latest stable GitHub release](https://github.com/pbek/folio/releases/latest).
+
+### Continuous builds
+
 [![Get Folio on Obtainium](https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png)][obtainium-install]
 
 Tap the badge on your phone and confirm **Import app** in Obtainium. Open
 the Folio entry, pull down to refresh if needed, then tap **Install**.
-The link configures Obtainium to track the continuous prerelease and detect
-new builds even though the `continuous` tag stays the same.
+The link configures Obtainium to track the continuous prerelease and read its
+four-part version even though the `continuous` tag stays the same. If you
+already imported the old Folio profile, import this updated profile to track
+the fourth version component.
 
 Download **Folio.apk** from the [continuous release](https://github.com/pbek/folio/releases/tag/continuous).
 GitHub Actions builds and signs this prerelease after each push to `main`,
@@ -21,11 +27,14 @@ If your browser blocks the badge from opening Obtainium, save [`obtainium.json`]
 and select that file in **Obtainium → Settings → Import/export → Obtainium import**.
 **Import from URL list** expects app source URLs, not the JSON profile URL.
 
-This APK is `app.folio.reader`; the local debug app is `app.folio.reader.dev`.
-They can coexist, but each has its own library and bookmarks.
+Stable and continuous builds share the `app.folio.reader` package and signing
+key. A stable release can upgrade a continuous build of the same base version;
+switching back to continuous requires a build of a newer base version. The
+local debug app, `app.folio.reader.dev`, can coexist with either and has its
+own library and bookmarks.
 
 <!-- The badge payload is the URL-encoded .apps[0] from obtainium.json. -->
-[obtainium-install]: https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.folio.reader%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fpbek%2Ffolio%22%2C%22author%22%3A%22pbek%22%2C%22name%22%3A%22Folio%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5EFolio%20Continuous%20%5C%22%2C%5C%22releaseTitleAsVersion%5C%22%3Atrue%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5B0-9%5D%2B%5C%5C%5C%5C.%5B0-9%5D%2B%5C%5C%5C%5C.%5B0-9%5D%2B%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5EFolio%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D
+[obtainium-install]: https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.folio.reader%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fpbek%2Ffolio%22%2C%22author%22%3A%22pbek%22%2C%22name%22%3A%22Folio%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5EFolio%20Continuous%20%5C%22%2C%5C%22releaseTitleAsVersion%5C%22%3Atrue%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5B0-9%5D%2B%5B.%5D%5B0-9%5D%2B%5B.%5D%5B0-9%5D%2B%28%5B.%5D%5B0-9%5D%2B%29%3F%24%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5EFolio%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D
 
 ## Screenshots
 
@@ -128,16 +137,10 @@ and bookmarks. The recipe copies the WebP captures into the Fastlane store
 metadata directory used by the README. To capture without updating tracked
 files, use `just capture-fdroid-screenshots` in the devenv shell.
 
-### Continuous release signing
+### Releases
 
-Run `devenv shell -- just check-release` to reproduce the CI checks and
-build the unsigned release APK locally.
-
-Maintainers need the repository secrets `FOLIO_KEYSTORE_BASE64` (the
-base64-encoded PKCS#12 keystore) and `FOLIO_KEY_PASSWORD` (shared by the
-keystore and the `folio-continuous` key alias). Keep a secure backup of both
-and reuse the same key for every build. Android will not install an update
-signed with a different key over an existing installation.
+See [Releasing Folio](docs/releasing.md) for versioning, GitHub publication
+from the `release` branch, and F-Droid submission and verification.
 
 Model and runtime: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M),
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).

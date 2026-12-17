@@ -1,0 +1,5 @@
+Folio reads DRM-free EPUBs aloud with on-device narration. Import books from Android Files or browse and download books from a Calibre-Web catalog.
+
+Choose from 28 built-in English voices, adjust the narration speed per book, or follow the highlighted passage as you listen. Playback continues in the background and can be controlled from Android media controls or the home-screen widget.
+
+Folio remembers your reading position and saves generated audio for offline replay. The built-in narrator works without an internet connection.

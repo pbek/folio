@@ -1,0 +1,111 @@
+name: Release
+
+on:
+  push:
+    branches: [release]
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: stable-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate release version and prepare notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/check-fdroid-metadata
+          . ./version.properties
+          tag="v$VERSION_NAME"
+          tags="$(git ls-remote --tags --refs --sort=-version:refname origin 'refs/tags/v[0-9]*')"
+          if [[ -n "$tags" ]]; then
+            read -r _ previous_ref <<< "$tags"
+            previous_tag="${previous_ref#refs/tags/}"
+            if [[ "$tag" == "$previous_tag" ]] ||
+              [[ "$(printf '%s\n' "$tag" "$previous_tag" | sort -V | tail -n 1)" != "$tag" ]]; then
+              echo "Release tag $tag must be newer than $previous_tag." >&2
+              exit 1
+            fi
+            previous_version="$(gh api "repos/$GH_REPO/contents/version.properties?ref=$previous_tag" \
+              --jq .content | base64 --decode)"
+            previous_code="$(sed -n 's/^VERSION_CODE=//p' <<< "$previous_version")"
+            if ! [[ "$previous_code" =~ ^[1-9][0-9]*$ ]] || (( VERSION_CODE <= previous_code )); then
+              echo "VERSION_CODE must be greater than the code in $previous_tag." >&2
+              exit 1
+            fi
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists." >&2
+            exit 1
+          fi
+          awk -v version="$VERSION_NAME" '
+            BEGIN { heading = "## [" version "]" }
+            capture && /^## \[/ { exit }
+            capture { print }
+            $0 == heading || index($0, heading " - ") == 1 { capture = 1; next }
+            END { if (!capture) exit 1 }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"
+          {
+            echo "RELEASE_TAG=$tag"
+            echo "RELEASE_APK=Folio-$VERSION_NAME.apk"
+          } >> "$GITHUB_ENV"
+      - uses: cachix/install-nix-action@v32.1.1
+      - uses: cachix/cachix-action@v18
+        with:
+          name: devenv
+          skipPush: true
+      - name: Install devenv
+        run: nix profile add nixpkgs#devenv
+      - uses: gradle/actions/setup-gradle@v6.5.0
+      - name: Check and build unsigned APK
+        run: devenv shell -- just check-release
+      - name: Sign and verify F-Droid reference APK
+        env:
+          FOLIO_KEYSTORE_BASE64: ${{ secrets.FOLIO_KEYSTORE_BASE64 }}
+          FOLIO_KEY_PASSWORD: ${{ secrets.FOLIO_KEY_PASSWORD }}
+        run: |
+          : "${FOLIO_KEYSTORE_BASE64:?Configure the Folio signing keystore secret}"
+          : "${FOLIO_KEY_PASSWORD:?Configure the Folio signing password secret}"
+          umask 077
+          keystore="$(mktemp "$RUNNER_TEMP/folio.XXXXXXXX.p12")"
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "$FOLIO_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          unset FOLIO_KEYSTORE_BASE64
+
+          apk_dir=app/build/outputs/apk/release
+          cp "$apk_dir/app-release-unsigned.apk" "$RUNNER_TEMP/folio-unsigned.apk"
+          FOLIO_KEYSTORE_PATH="$keystore" devenv shell -- ./gradlew --no-configuration-cache assembleRelease
+          unset FOLIO_KEY_PASSWORD
+
+          # ANDROID_HOME is set inside the devenv shell.
+          # shellcheck disable=SC2016
+          devenv shell -- bash -c \
+            '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$1"' \
+            _ "$apk_dir/app-release.apk"
+          devenv shell -- apksigcopier compare --unsigned "$apk_dir/app-release.apk" "$RUNNER_TEMP/folio-unsigned.apk"
+          mkdir -p release-files
+          cp "$apk_dir/app-release.apk" "release-files/$RELEASE_APK"
+          (cd release-files && sha256sum "$RELEASE_APK" > SHA256SUMS)
+      - name: Publish stable GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE_TAG" "release-files/$RELEASE_APK" release-files/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "Folio ${RELEASE_TAG#v}" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" --draft
+          gh release edit "$RELEASE_TAG" --draft=false --latest

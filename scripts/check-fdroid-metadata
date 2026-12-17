@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+. ./version.properties
+if ! [[ "$VERSION_NAME" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$ ]]; then
+  echo "VERSION_NAME must use YYYY.M.P with an unpadded month and release counter." >&2
+  exit 1
+fi
+if ! [[ "$VERSION_CODE" =~ ^[1-9][0-9]{0,4}00000$ ]] || (( VERSION_CODE > 2100000000 )); then
+  echo "VERSION_CODE must be a positive multiple of 100000 up to 2100000000." >&2
+  exit 1
+fi
+
+metadata=fastlane/metadata/android/en-US
+for entry in "title.txt:30" "short_description.txt:80" "full_description.txt:4000" \
+  "changelogs/$VERSION_CODE.txt:500"; do
+  file="$metadata/${entry%:*}"
+  max_length="${entry##*:}"
+  if ! [[ -s "$file" ]] || (( $(wc -m < "$file") > max_length )); then
+    echo "$file must be nonempty and at most $max_length characters." >&2
+    exit 1
+  fi
+done

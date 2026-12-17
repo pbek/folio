@@ -1,11 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application") version "9.5.3"
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
 }
 
 val narratorDir = layout.buildDirectory.dir("narrator")
-val folioVersionCode = providers.gradleProperty("folioVersionCode").map(String::toInt).orElse(1)
-val folioVersionName = providers.gradleProperty("folioVersionName").orElse("0.1")
+val versionProperties = Properties().apply {
+    rootProject.file("version.properties").inputStream().use(::load)
+}
+val releaseVersionCode = requireNotNull(versionProperties.getProperty("VERSION_CODE")).toInt()
+val releaseVersionName = requireNotNull(versionProperties.getProperty("VERSION_NAME"))
+val folioVersionCode = providers.gradleProperty("folioVersionCode").map(String::toInt)
+    .orElse(releaseVersionCode)
+val folioVersionName = providers.gradleProperty("folioVersionName").orElse(releaseVersionName)
+val releaseKeystorePath = providers.environmentVariable("FOLIO_KEYSTORE_PATH").orNull
 val folioScreenshots = providers.gradleProperty("folioScreenshots").map(String::toBoolean).orElse(false)
 val fetchNarrator = tasks.register<Exec>("fetchNarrator") {
     val script = rootProject.layout.projectDirectory.file("scripts/fetch-narrator")
@@ -27,6 +36,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk.abiFilters += listOf("arm64-v8a", "x86_64")
     }
+    signingConfigs {
+        if (releaseKeystorePath != null) {
+            create("release") {
+                val password = providers.environmentVariable("FOLIO_KEY_PASSWORD").get()
+                storeFile = file(releaseKeystorePath)
+                storeType = "PKCS12"
+                storePassword = password
+                keyAlias = "folio-continuous"
+                keyPassword = password
+            }
+        }
+    }
     buildTypes {
         debug {
             if (folioScreenshots.get()) {
@@ -36,8 +57,15 @@ android {
                 manifestPlaceholders["appLabel"] = "Folio Dev"
             }
         }
+        release {
+            signingConfig = signingConfigs.findByName("release")
+        }
     }
     buildFeatures { compose = true }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17

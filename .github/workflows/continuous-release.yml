@@ -30,10 +30,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.5.0
 
       - name: Check and build release APK
-        env:
-          ORG_GRADLE_PROJECT_folioVersionCode: ${{ github.run_number }}
-          ORG_GRADLE_PROJECT_folioVersionName: 0.1.${{ github.run_number }}
-        run: devenv shell -- just check-release
+        run: |
+          . ./version.properties
+          # Leave the top code in each block for the corresponding stable release.
+          if (( GITHUB_RUN_NUMBER >= 100000 )); then
+            echo "Continuous run number exceeds the reserved version code range." >&2
+            exit 1
+          fi
+          export ORG_GRADLE_PROJECT_folioVersionCode=$((VERSION_CODE - 100000 + GITHUB_RUN_NUMBER))
+          export ORG_GRADLE_PROJECT_folioVersionName="$VERSION_NAME.$GITHUB_RUN_NUMBER"
+          echo "CONTINUOUS_VERSION=$ORG_GRADLE_PROJECT_folioVersionName" >> "$GITHUB_ENV"
+          devenv shell -- just check-release
 
       - name: Sign and verify release APK
         env:
@@ -68,7 +75,7 @@ jobs:
             exit 0
           fi
 
-          title="Folio Continuous 0.1.$GITHUB_RUN_NUMBER"
+          title="Folio Continuous $CONTINUOUS_VERSION"
           cat > release-notes.md <<EOF
           Automatically built from [\`${GITHUB_SHA::7}\`]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA) on \`main\`.
 
