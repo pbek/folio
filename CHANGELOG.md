@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Open **About** from the top-right app menu to see the installed version, build type, version code, application ID, and license. **Library** stays visible beside it while you scroll.
 - See elapsed, remaining, and total listening time for the current chapter and the whole book, plus a duration for every chapter. Estimates include narration pauses and adjust to playback speed.
 - Star favorite narrators and find them together in the voice picker, across all books and languages.
 - Save listening bookmarks with notes from the player or reader. Edit or delete bookmarks, jump to one, and return to your original listening position.

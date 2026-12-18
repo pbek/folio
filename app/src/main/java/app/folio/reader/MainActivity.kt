@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity() {
         var libraryOpen by rememberSaveable { mutableStateOf(false) }
         var readerOpen by rememberSaveable { mutableStateOf(false) }
         var voicesOpen by rememberSaveable { mutableStateOf(false) }
+        var menuOpen by remember { mutableStateOf(false) }
+        var aboutOpen by rememberSaveable { mutableStateOf(false) }
         fun showBook(value: Book) {
             books.select(value)
             ListeningRoom.book.value = value
@@ -152,22 +154,43 @@ class MainActivity : ComponentActivity() {
         }
         val colors = MaterialTheme.colorScheme
         FolioScreen {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = FolioGutter, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FolioGlyph(FolioIcon.Mark, colors.primary, Modifier.size(28.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Folio", style = MaterialTheme.typography.headlineMedium, color = colors.onBackground,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp).semantics { heading() },
+                )
+                FilledTonalButton(
+                    onClick = { libraryOpen = true }, enabled = !loading, shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    FolioButtonLabel("Library", FolioIcon.Books, iconSize = 17)
+                }
+                Box(Modifier.padding(start = 4.dp)) {
+                    IconButton(onClick = { menuOpen = true }) {
+                        FolioGlyph(FolioIcon.More, colors.onBackground, Modifier.size(22.dp), label = "App menu")
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen, onDismissRequest = { menuOpen = false },
+                        shape = MaterialTheme.shapes.medium, containerColor = colors.surfaceContainerHigh,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("About") },
+                            leadingIcon = { FolioGlyph(FolioIcon.Info, colors.primary, Modifier.size(18.dp)) },
+                            onClick = { menuOpen = false; aboutOpen = true },
+                        )
+                    }
+                }
+            }
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = FolioGutter),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FolioGlyph(FolioIcon.Mark, colors.primary, Modifier.size(28.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "Folio", style = MaterialTheme.typography.headlineMedium, color = colors.onBackground,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Spacer(Modifier.weight(1f))
-                    FolioOutlinedButton({ libraryOpen = true }, enabled = !loading) {
-                        FolioButtonLabel("Library", FolioIcon.Books, iconSize = 17)
-                    }
-                }
                 val current = book
                 if (current == null) {
                     Spacer(Modifier.height(10.dp))
@@ -215,6 +238,7 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(28.dp))
             }
         }
+        if (aboutOpen) AboutDialog { aboutOpen = false }
     }
 }
 
