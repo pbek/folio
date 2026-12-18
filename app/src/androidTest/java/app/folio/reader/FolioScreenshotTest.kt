@@ -44,11 +44,9 @@ class FolioScreenshotTest {
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 activity.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
                 waitFor(book.title)
-                val readAlong = compose.onNodeWithText("Read along")
-                readAlong.performScrollTo()
                 capture("1.webp")
 
-                readAlong.performClick()
+                compose.onNodeWithText("Read along").performScrollTo().performClick()
                 waitFor("Follow audio")
                 compose.onNode(hasText(book.chapters[0].passages[1].text, substring = true)).assertIsDisplayed()
                 capture("2.webp")

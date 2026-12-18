@@ -1,0 +1,5 @@
+See estimated listening time for the whole book and each chapter, adjusted to your playback speed.
+Star favorite narrators for quick switching.
+Save bookmarks with notes, jump to them, and return to your previous position.
+Transfer listening position, narrator, speed, and bookmarks through the clipboard.
+Enjoy the refreshed interface and find the installed version under About.

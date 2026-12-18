@@ -7,6 +7,14 @@ an entry under `[Unreleased]` for user-visible changes and notable changes to
 installation or release workflows. Write entries for readers, grouping related
 changes by outcome rather than listing individual commits.
 
+## Versioning
+
+Stable versions use `YYYY.M.N`: four-digit year, month without a leading zero,
+and a release number that starts at `0` each month and increments with each
+subsequent release that month. Set `VERSION_NAME` in `version.properties` and
+increase `VERSION_CODE` by `100000` for each new stable base version. See
+[docs/releasing.md](docs/releasing.md) for continuous builds and release steps.
+
 ## Commit messages
 
 Use a short, imperative subject in the form `type: description`. Start the

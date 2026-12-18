@@ -4,4 +4,6 @@ Choose from 28 built-in English voices, adjust the narration speed per book, or 
 
 Folio remembers your reading position and saves generated audio for offline replay. The built-in narrator works without an internet connection.
 
+See how much listening time is left in the current chapter or the whole book. Star your favorite narrators, save bookmarks with notes, and transfer your listening progress to another Folio installation through the clipboard.
+
 No Calibre-Web server is configured by default. If you add one, Folio connects to it to browse the catalog and download books. Previewing an optional Supertonic voice streams samples from the sherpa-onnx project on GitHub Pages; choosing to install the voice pack downloads it from GitHub. Once installed, it narrates books offline.
