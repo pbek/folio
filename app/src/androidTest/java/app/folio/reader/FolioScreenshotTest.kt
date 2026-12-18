@@ -49,14 +49,14 @@ class FolioScreenshotTest {
                 capture("1.webp")
 
                 readAlong.performClick()
-                waitFor("Free scroll")
+                waitFor("Follow audio")
                 compose.onNode(hasText(book.chapters[0].passages[1].text, substring = true)).assertIsDisplayed()
                 capture("2.webp")
 
                 // Follow playback into a different chapter without leaving the reader.
                 compose.runOnIdle { ListeningRoom.playback.value = demoPlayback.copy(chapter = 1, passage = 0) }
                 waitFor(book.chapters[1].title)
-                compose.onNodeWithText("Free scroll").performClick()
+                compose.onNodeWithText("Follow audio").performClick()
                 compose.runOnIdle { ListeningRoom.playback.value = demoPlayback }
                 compose.onNodeWithText(book.chapters[1].title).assertIsDisplayed()
                 compose.onNodeWithText("Follow audio").performClick()
@@ -67,7 +67,7 @@ class FolioScreenshotTest {
                 waitFor("A Map of Small Hours")
                 capture("3.webp")
 
-                compose.onNodeWithText("Book sources").performClick()
+                compose.onNodeWithText("Add books").performClick()
                 waitFor("Calibre-Web")
                 capture("4.webp")
             }

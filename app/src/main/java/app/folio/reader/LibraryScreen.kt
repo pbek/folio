@@ -3,13 +3,11 @@ package app.folio.reader
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -197,24 +195,18 @@ internal fun LibraryScreen(
         )
     }
     FolioScreen {
-        FolioTopBar(
-            back = close,
-            modifier = Modifier.padding(horizontal = 14.dp),
-            action = {
-                OutlinedButton(
-                    add, enabled = !busy, shape = CircleShape,
-                    border = ButtonDefaults.outlinedButtonBorder(!busy)
-                        .copy(brush = androidx.compose.ui.graphics.SolidColor(colors.outline)),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                ) {
-                    Text("Book sources", style = MaterialTheme.typography.labelLarge)
-                }
-            },
-        )
+        FolioTopBar(back = close) {
+            FolioOutlinedButton(
+                add, Modifier.padding(end = 12.dp), enabled = !busy,
+                contentPadding = PaddingValues(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
+            ) {
+                FolioButtonLabel("Add books", FolioIcon.Plus)
+            }
+        }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = FolioGutter, end = FolioGutter, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
@@ -254,7 +246,7 @@ internal fun LibraryScreen(
                                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                             )
                             TextButton(add, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
-                                Text("Choose a book source", style = MaterialTheme.typography.labelLarge)
+                                FolioButtonLabel("Choose a book source", FolioIcon.Forward, iconAfter = true, iconSize = 14)
                             }
                         }
                     }
@@ -289,16 +281,7 @@ internal fun LibraryScreen(
                             Modifier.fillMaxWidth().padding(start = 16.dp, top = 15.dp, bottom = 15.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(
-                                Modifier.size(46.dp)
-                                    .background(colors.primary.copy(alpha = .12f), RoundedCornerShape(14.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    entry.title.firstOrNull()?.uppercase().orEmpty(), color = colors.primary,
-                                    style = MaterialTheme.typography.titleLarge,
-                                )
-                            }
+                            FolioMonogram(entry.title, size = 46)
                             Column(
                                 Modifier.weight(1f).padding(start = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(3.dp),

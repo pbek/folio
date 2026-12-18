@@ -8,9 +8,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -164,21 +166,15 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
     }
 
     FolioScreen {
-        FolioTopBar(
-            back = { if (manage) manage = false else close() },
-            modifier = Modifier.padding(horizontal = 14.dp),
-            action = {
-                if (!manage) TextButton(
-                    onClick = { stopPreview(); manage = true },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                ) {
-                    FolioGlyph(FolioIcon.Download, LocalContentColor.current, Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Manage downloads", style = MaterialTheme.typography.labelLarge)
-                }
-            },
-        )
-        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
+        FolioTopBar(back = { if (manage) manage = false else close() }) {
+            if (!manage) TextButton(
+                onClick = { stopPreview(); manage = true },
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                FolioButtonLabel("Manage downloads", FolioIcon.Download)
+            }
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = FolioGutter)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FolioIconTile(if (manage) FolioIcon.Download else FolioIcon.Speaker, size = 42)
                 Column(Modifier.weight(1f)) {
@@ -210,13 +206,9 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
                         if (installed) TextButton(
                             onClick = { confirmRemoval = true }, enabled = !removing,
                             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
                         ) {
-                            FolioGlyph(FolioIcon.Trash, colors.error, Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (removing) "Removing…" else "Remove model", color = colors.error,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
+                            FolioButtonLabel(if (removing) "Removing…" else "Remove model", FolioIcon.Trash)
                         }
                         if (!installed && transfer?.busy != true) Text(
                             "Choose a Supertonic voice to download this model.",
@@ -226,7 +218,8 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
                 }
             } else {
                 Row(
-                    Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.padding(top = 16.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box {
@@ -235,7 +228,7 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
                             onClick = { languagesOpen = true },
                             label = { Text(language?.let(::languageName) ?: "All voices") },
                             trailingIcon = {
-                                FolioGlyph(FolioIcon.Forward, LocalContentColor.current, Modifier.size(13.dp))
+                                FolioGlyph(FolioIcon.Expand, LocalContentColor.current, Modifier.size(15.dp))
                             },
                             shape = CircleShape,
                         )
@@ -286,7 +279,7 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
                         onClick = { ModelDownloads.cancel(context) },
                         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
                     ) {
-                        Text("Cancel download", style = MaterialTheme.typography.labelLarge)
+                        FolioButtonLabel("Cancel download", FolioIcon.Close)
                     }
                 }
             }
@@ -356,14 +349,10 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
                                             ),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                         ) {
-                                            FolioGlyph(
-                                                if (playing) FolioIcon.Stop else FolioIcon.Speaker,
-                                                LocalContentColor.current, Modifier.size(15.dp),
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
+                                            FolioButtonLabel(
                                                 if (playing) "Stop preview" else "Preview",
-                                                style = MaterialTheme.typography.labelMedium,
+                                                if (playing) FolioIcon.Stop else FolioIcon.Speaker,
+                                                iconSize = 15, style = MaterialTheme.typography.labelMedium,
                                             )
                                         }
                                         TextButton(
@@ -376,16 +365,20 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
                                                 else downloadVoice = voice
                                             },
                                             shape = CircleShape,
+                                            colors = if (selected && !keep) {
+                                                ButtonDefaults.textButtonColors(disabledContentColor = colors.primary)
+                                            } else ButtonDefaults.textButtonColors(),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                         ) {
-                                            if (selected && !keep) {
-                                                FolioGlyph(FolioIcon.Check, colors.primary, Modifier.size(15.dp))
-                                                Spacer(Modifier.width(6.dp))
-                                            } else if (voice.downloadable && !installed) {
-                                                FolioGlyph(FolioIcon.Download, LocalContentColor.current, Modifier.size(15.dp))
-                                                Spacer(Modifier.width(6.dp))
-                                            }
-                                            Text(label, style = MaterialTheme.typography.labelMedium)
+                                            FolioButtonLabel(
+                                                label,
+                                                when {
+                                                    selected && !keep -> FolioIcon.Check
+                                                    voice.downloadable && !installed -> FolioIcon.Download
+                                                    else -> null
+                                                },
+                                                iconSize = 15, style = MaterialTheme.typography.labelMedium,
+                                            )
                                         }
                                     }
                                 }

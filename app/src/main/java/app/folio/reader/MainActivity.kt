@@ -18,7 +18,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,15 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,26 +150,22 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        val colors = MaterialTheme.colorScheme
         FolioScreen {
             Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = FolioGutter),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FolioGlyph(FolioIcon.Mark, Gold, Modifier.size(28.dp))
+                    FolioGlyph(FolioIcon.Mark, colors.primary, Modifier.size(28.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text("Folio", style = MaterialTheme.typography.headlineMedium, color = Paper)
+                    Text(
+                        "Folio", style = MaterialTheme.typography.headlineMedium, color = colors.onBackground,
+                        modifier = Modifier.semantics { heading() },
+                    )
                     Spacer(Modifier.weight(1f))
-                    OutlinedButton(
-                        { libraryOpen = true }, enabled = !loading,
-                        shape = CircleShape,
-                        border = ButtonDefaults.outlinedButtonBorder(!loading)
-                            .copy(brush = androidx.compose.ui.graphics.SolidColor(Line)),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                    ) {
-                        FolioGlyph(FolioIcon.Books, LocalContentColor.current, Modifier.size(17.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Library", style = MaterialTheme.typography.labelLarge)
+                    FolioOutlinedButton({ libraryOpen = true }, enabled = !loading) {
+                        FolioButtonLabel("Library", FolioIcon.Books, iconSize = 17)
                     }
                 }
                 val current = book
@@ -182,12 +176,13 @@ class MainActivity : ComponentActivity() {
                     FolioEyebrow("THE LISTENING ROOM")
                     Text(
                         "Books, brought\nto voice.", style = MaterialTheme.typography.displayMedium,
-                        color = Paper, textAlign = TextAlign.Center,
+                        color = colors.onBackground, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 10.dp).semantics { heading() },
                     )
                     Text(
                         "Turn a DRM-free EPUB into an audiobook. Narration stays on your device.",
-                        color = Muted, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.widthIn(max = 310.dp).padding(top = 14.dp, bottom = 26.dp),
                     )
                     Button(
@@ -214,7 +209,7 @@ class MainActivity : ComponentActivity() {
                 if (current != null && loading) {
                     LinearProgressIndicator(
                         Modifier.fillMaxWidth().padding(top = 14.dp).clip(CircleShape),
-                        trackColor = Line,
+                        trackColor = colors.outline,
                     )
                 }
                 Spacer(Modifier.height(28.dp))
@@ -225,6 +220,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: () -> Unit, voices: () -> Unit, send: (String, Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val chapterIndex = state.chapter.coerceIn(book.chapters.indices)
     val chapter = book.chapters[chapterIndex]
     val number = remember { NumberFormat.getIntegerInstance() }
@@ -234,19 +230,19 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
     Spacer(Modifier.height(24.dp))
     FolioEyebrow("NOW LISTENING")
     Text(
-        book.title, style = MaterialTheme.typography.displaySmall, color = Paper, textAlign = TextAlign.Center,
-        maxLines = 3, overflow = TextOverflow.Ellipsis,
+        book.title, style = MaterialTheme.typography.displaySmall, color = colors.onBackground,
+        textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(top = 8.dp).semantics { heading() },
     )
     Text(
-        book.author, color = Muted, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
-        modifier = Modifier.padding(top = 5.dp),
+        book.author, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp),
     )
     Spacer(Modifier.height(22.dp))
     FolioCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
+        Column(Modifier.padding(18.dp)) {
             Text(
-                chapter.title, color = Paper, style = MaterialTheme.typography.titleMedium,
+                chapter.title, color = colors.onSurface, style = MaterialTheme.typography.titleMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             val target = if (state.finished) 1f else if (chapter.words > 0) wordsRead.toFloat() / chapter.words
@@ -255,12 +251,12 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth().padding(top = 15.dp).height(6.dp).clip(CircleShape),
-                color = Gold, trackColor = Line, gapSize = 0.dp, drawStopIndicator = {},
+                color = colors.primary, trackColor = colors.outline, gapSize = 0.dp, drawStopIndicator = {},
             )
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     "Chapter ${chapterIndex + 1} of ${book.chapters.size}",
-                    color = Muted, style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
                 )
                 Text(
                     when {
@@ -269,7 +265,8 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
                         state.playing -> "Playing offline"
                         else -> "Offline narration"
                     },
-                    color = if (state.playing) Gold else Muted, style = MaterialTheme.typography.labelMedium,
+                    color = if (state.playing) colors.primary else colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
                 )
             }
             Row(
@@ -285,16 +282,19 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
                 FilledIconButton(
                     { send("toggle", 0) }, Modifier.size(72.dp),
                     shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Gold, contentColor = Ink),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = colors.primary, contentColor = colors.onPrimary,
+                    ),
                 ) {
                     if (state.waiting) {
                         CircularProgressIndicator(
                             Modifier.size(24.dp).semantics { contentDescription = "Pause narration" },
-                            color = Ink, strokeWidth = 2.5.dp,
+                            color = LocalContentColor.current, strokeWidth = 2.5.dp,
                         )
                     } else {
                         FolioGlyph(
-                            if (state.playRequested) FolioIcon.Pause else FolioIcon.Play, Ink, Modifier.size(28.dp),
+                            if (state.playRequested) FolioIcon.Pause else FolioIcon.Play,
+                            LocalContentColor.current, Modifier.size(28.dp),
                             label = if (state.playRequested) "Pause narration" else "Play narration",
                         )
                     }
@@ -306,54 +306,51 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
                     send("chapter", chapterIndex + 1)
                 }
             }
-            HorizontalDivider(Modifier.padding(top = 18.dp, bottom = 14.dp), color = Line.copy(alpha = .6f))
+            HorizontalDivider(Modifier.padding(top = 18.dp, bottom = 14.dp), color = colors.outlineVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Surface(
-                        onClick = voices, shape = CircleShape, color = Gold.copy(alpha = .12f),
+                        onClick = voices, shape = CircleShape,
+                        color = colors.primary.copy(alpha = .12f), contentColor = colors.primary,
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            Modifier.padding(start = 12.dp, end = 9.dp, top = 7.dp, bottom = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FolioGlyph(FolioIcon.Speaker, Gold, Modifier.size(15.dp))
+                            FolioGlyph(FolioIcon.Speaker, LocalContentColor.current, Modifier.size(15.dp))
                             Spacer(Modifier.width(7.dp))
                             Text(
-                                "Narrator: ${state.voice.name}", color = Gold,
-                                style = MaterialTheme.typography.labelMedium,
+                                "Narrator: ${state.voice.name}", style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false),
                             )
+                            Spacer(Modifier.width(4.dp))
+                            FolioGlyph(FolioIcon.Forward, LocalContentColor.current, Modifier.size(13.dp))
                         }
                     }
                     Text(
                         "Passage ${state.passage.coerceIn(chapter.passages.indices) + 1} of ${chapter.passages.size}",
-                        color = Muted, style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Text(
                         "≈ ${number.format(wordsRead)} / ${number.format(chapter.words)} words",
-                        color = Muted, style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
                     )
                 }
+                Spacer(Modifier.width(10.dp))
                 SpeedControl(state.speed, send)
             }
         }
     }
     state.error?.let { FolioNotice(it, Modifier.padding(top = 14.dp)) }
-    OutlinedButton(
-        read, shape = CircleShape,
-        border = ButtonDefaults.outlinedButtonBorder(true)
-            .copy(brush = androidx.compose.ui.graphics.SolidColor(Line)),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(top = 14.dp),
-    ) {
-        FolioGlyph(FolioIcon.Book, LocalContentColor.current, Modifier.size(18.dp))
-        Spacer(Modifier.width(9.dp))
-        Text("Read along", style = MaterialTheme.typography.labelLarge)
+    FolioOutlinedButton(read, Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp)) {
+        FolioButtonLabel("Read along", FolioIcon.Book, iconSize = 18)
     }
     key(book.id) { BookmarkControls(book, books, state.canReturnFromBookmark) }
     Spacer(Modifier.height(26.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            "Chapters", style = MaterialTheme.typography.titleLarge, color = Paper,
+            "Chapters", style = MaterialTheme.typography.titleLarge, color = colors.onBackground,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         FolioTag("${book.chapters.size} IN BOOK")
@@ -362,29 +359,31 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
     book.chapters.forEachIndexed { index, item ->
         val selected = index == chapterIndex
         val background by animateColorAsState(
-            if (selected) Gold.copy(alpha = .10f) else Color.Transparent, tween(200), label = "chapterRow",
+            if (selected) colors.primary.copy(alpha = .10f) else Color.Transparent, tween(200), label = "chapterRow",
         )
         Row(
             Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(background)
-                .clickable(role = Role.Button) { send("chapter", index) }
+                .clickable(role = Role.Button, onClickLabel = "Play chapter") { send("chapter", index) }
+                .semantics { this.selected = selected }
                 .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 (index + 1).toString().padStart(2, '0'),
-                color = if (selected) Gold else Muted, style = MaterialTheme.typography.labelMedium,
+                color = if (selected) colors.primary else colors.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium,
             )
             Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    item.title, color = if (selected) Gold else Paper,
+                    item.title, color = if (selected) colors.primary else colors.onBackground,
                     style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${number.format(item.words)} words", color = Muted,
+                    "${number.format(item.words)} words", color = colors.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
-            if (selected) FolioGlyph(FolioIcon.Play, Gold, Modifier.size(14.dp), label = "Selected chapter")
+            if (selected) FolioGlyph(FolioIcon.Play, colors.primary, Modifier.size(14.dp))
         }
     }
 }
@@ -392,50 +391,41 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
 @Composable
 private fun TransportButton(icon: FolioIcon, label: String, enabled: Boolean, onClick: () -> Unit) {
     IconButton(onClick, Modifier.size(48.dp), enabled = enabled) {
-        FolioGlyph(
-            icon, if (enabled) Paper else Muted.copy(alpha = .35f), Modifier.size(22.dp), label = label,
-        )
+        FolioGlyph(icon, LocalContentColor.current, Modifier.size(22.dp), label = label)
     }
 }
 
 @Composable
 private fun SpeedControl(speed: Float, send: (String, Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.clip(CircleShape).background(Ink.copy(alpha = .5f)).border(1.dp, Line, CircleShape)
+        Modifier.clip(CircleShape).background(colors.surfaceContainerLowest).border(1.dp, colors.outline, CircleShape)
             .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val canSlow = speed > MIN_PLAYBACK_SPEED
-        val canSpeed = speed < MAX_PLAYBACK_SPEED
-        IconButton({ send("speed", -1) }, Modifier.size(38.dp), enabled = canSlow) {
-            FolioGlyph(
-                FolioIcon.Minus, if (canSlow) Paper else Muted.copy(alpha = .35f), Modifier.size(16.dp),
-                label = "Decrease playback speed",
-            )
+        IconButton({ send("speed", -1) }, Modifier.size(38.dp), enabled = speed > MIN_PLAYBACK_SPEED) {
+            FolioGlyph(FolioIcon.Minus, LocalContentColor.current, Modifier.size(16.dp), label = "Decrease playback speed")
         }
         Text(
-            String.format(Locale.US, "%.2f×", speed), color = Paper,
+            String.format(Locale.US, "%.2f×", speed), color = colors.onSurface,
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.widthIn(min = 44.dp).semantics {
                 contentDescription = "Playback speed $speed times"
             },
             textAlign = TextAlign.Center,
         )
-        IconButton({ send("speed", 1) }, Modifier.size(38.dp), enabled = canSpeed) {
-            FolioGlyph(
-                FolioIcon.Plus, if (canSpeed) Paper else Muted.copy(alpha = .35f), Modifier.size(16.dp),
-                label = "Increase playback speed",
-            )
+        IconButton({ send("speed", 1) }, Modifier.size(38.dp), enabled = speed < MAX_PLAYBACK_SPEED) {
+            FolioGlyph(FolioIcon.Plus, LocalContentColor.current, Modifier.size(16.dp), label = "Increase playback speed")
         }
     }
 }
 
 @Composable
 private fun Artwork(book: Book?, modifier: Modifier) {
-    val shape = RoundedCornerShape(24.dp)
+    val accent = MaterialTheme.colorScheme.primary
+    val shape = MaterialTheme.shapes.large
     Box(
-        modifier.clip(shape).background(Brush.linearGradient(listOf(Color(0xFF4D3A52), Color(0xFF22283B))))
-            .border(1.dp, Gold.copy(alpha = .35f), shape),
+        modifier.clip(shape).background(FolioCoverWash).border(1.dp, accent.copy(alpha = .35f), shape),
         contentAlignment = Alignment.Center,
     ) {
         if (book?.cover != null) {
@@ -445,27 +435,27 @@ private fun Artwork(book: Book?, modifier: Modifier) {
                 val unit = size.minDimension
                 val center = Offset(size.width / 2, size.height * .44f)
                 for (i in 0..6) drawCircle(
-                    Gold.copy(alpha = .26f - i * .025f), unit * (.15f + i * .041f), center,
+                    accent.copy(alpha = .26f - i * .025f), unit * (.15f + i * .041f), center,
                     style = Stroke(1.dp.toPx()),
                 )
                 val horizon = size.height * .74f
                 for (i in 0..4) {
                     val y = horizon + i * unit * .035f
-                    drawLine(Gold.copy(alpha = .25f - i * .032f), Offset(unit * .15f, y),
+                    drawLine(accent.copy(alpha = .25f - i * .032f), Offset(unit * .15f, y),
                         Offset(size.width - unit * .15f, y), 1.dp.toPx())
                 }
                 for ((x, y) in listOf(.19f to .28f, .76f to .21f, .82f to .54f, .28f to .58f)) {
-                    drawCircle(Gold.copy(alpha = .8f), 1.6.dp.toPx(), Offset(size.width * x, size.height * y))
+                    drawCircle(accent.copy(alpha = .8f), 1.6.dp.toPx(), Offset(size.width * x, size.height * y))
                 }
             }
             FolioGlyph(
-                FolioIcon.Mark, Gold,
+                FolioIcon.Mark, accent,
                 Modifier.offset(y = (-12).dp).size(if (book == null) 72.dp else 58.dp),
             )
-            Text(
-                if (book == null) "F O L I O   /   0 1" else "F O L I O   E D I T I O N", color = Gold,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).alpha(.9f),
+            FolioEyebrow(
+                if (book == null) "FOLIO / 01" else "FOLIO EDITION",
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp).alpha(.9f),
+                letterSpacing = 3,
             )
         }
     }

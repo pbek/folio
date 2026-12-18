@@ -72,17 +72,15 @@ internal fun CatalogScreen(
         }
     }
     FolioScreen {
-        FolioTopBar(::back, backEnabled = !downloading, modifier = Modifier.padding(horizontal = 14.dp), action = {
+        FolioTopBar(::back, backEnabled = !downloading) {
             TextButton(
                 editServer, enabled = !downloading,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                FolioGlyph(FolioIcon.Server, LocalContentColor.current, Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Server", style = MaterialTheme.typography.labelLarge)
+                FolioButtonLabel("Server", FolioIcon.Server)
             }
-        })
-        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = FolioGutter)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FolioIconTile(FolioIcon.Server, size = 42)
                 Column {
@@ -100,7 +98,7 @@ internal fun CatalogScreen(
                 ) {
                     OutlinedTextField(
                         query, { query = it }, Modifier.weight(1f),
-                        label = { Text("Search books") },
+                        placeholder = { Text("Search books") },
                         leadingIcon = { FolioGlyph(FolioIcon.Search, colors.onSurfaceVariant, Modifier.size(19.dp)) },
                         enabled = !downloading, singleLine = true,
                         shape = CircleShape,
@@ -182,15 +180,11 @@ internal fun CatalogScreen(
                     }
                     loaded.next?.let { next ->
                         item {
-                            OutlinedButton(
-                                { visit(next) }, enabled = !downloading, shape = CircleShape,
-                                border = ButtonDefaults.outlinedButtonBorder(!downloading)
-                                    .copy(brush = androidx.compose.ui.graphics.SolidColor(colors.outline)),
-                                modifier = Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 50.dp),
+                            FolioOutlinedButton(
+                                { visit(next) }, Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 50.dp),
+                                enabled = !downloading,
                             ) {
-                                Text("Next page", style = MaterialTheme.typography.labelLarge)
-                                Spacer(Modifier.width(8.dp))
-                                FolioGlyph(FolioIcon.Forward, LocalContentColor.current, Modifier.size(16.dp))
+                                FolioButtonLabel("Next page", FolioIcon.Forward, iconAfter = true)
                             }
                         }
                     }

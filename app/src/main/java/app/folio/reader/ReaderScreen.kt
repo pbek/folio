@@ -17,8 +17,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,29 +33,18 @@ internal fun ReaderScreen(book: Book, playback: Playback, books: BookStorage, cl
     val paragraph = chapter.readingParagraphs.indexOfFirst { current != null && current in it }
     val colors = MaterialTheme.colorScheme
     FolioScreen(maxWidth = 640) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp).heightIn(min = 58.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(close, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                FolioGlyph(FolioIcon.Back, LocalContentColor.current, Modifier.size(17.dp))
-                Spacer(Modifier.width(7.dp))
-                Text("Player", style = MaterialTheme.typography.labelLarge)
-            }
-            Text(
-                book.title, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
+        FolioTopBar(back = close, backLabel = "Player", title = book.title) {
             FilterChip(
+                modifier = Modifier.padding(end = 12.dp),
                 selected = follow,
                 onClick = {
                     if (follow) browseChapter = index
                     follow = !follow
                 },
-                label = {
-                    Text(if (follow) "Free scroll" else "Follow audio", style = MaterialTheme.typography.labelMedium)
-                },
+                label = { Text("Follow audio", style = MaterialTheme.typography.labelMedium) },
+                leadingIcon = if (follow) {
+                    { FolioGlyph(FolioIcon.Check, LocalContentColor.current, Modifier.size(15.dp)) }
+                } else null,
                 shape = CircleShape,
             )
         }
@@ -109,7 +96,7 @@ internal fun ReaderScreen(book: Book, playback: Playback, books: BookStorage, cl
                 }
             }
         }
-        Surface(color = colors.surfaceContainerLow, tonalElevation = 2.dp) {
+        Surface(color = colors.surfaceContainerLow) {
             Column {
                 HorizontalDivider(color = colors.outlineVariant)
                 BookmarkControls(book, books, playback.canReturnFromBookmark, onJump = { follow = true })
@@ -120,33 +107,19 @@ internal fun ReaderScreen(book: Book, playback: Playback, books: BookStorage, cl
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     IconButton({ browseChapter = index - 1; follow = false }, enabled = index > 0) {
-                        FolioGlyph(
-                            FolioIcon.Previous,
-                            if (index > 0) colors.onSurface else colors.onSurfaceVariant.copy(alpha = .35f),
-                            Modifier.size(21.dp), label = "Previous chapter",
-                        )
+                        FolioGlyph(FolioIcon.Previous, LocalContentColor.current, Modifier.size(21.dp), label = "Previous chapter")
                     }
                     FilledTonalButton(
                         toggle, shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
                     ) {
-                        FolioGlyph(
-                            if (playback.playRequested) FolioIcon.Pause else FolioIcon.Play,
-                            LocalContentColor.current, Modifier.size(17.dp),
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Text(
+                        FolioButtonLabel(
                             if (playback.playRequested) "Pause audio" else "Play audio",
-                            style = MaterialTheme.typography.labelLarge,
+                            if (playback.playRequested) FolioIcon.Pause else FolioIcon.Play, iconSize = 17,
                         )
                     }
                     IconButton({ browseChapter = index + 1; follow = false }, enabled = index < book.chapters.lastIndex) {
-                        FolioGlyph(
-                            FolioIcon.Next,
-                            if (index < book.chapters.lastIndex) colors.onSurface
-                            else colors.onSurfaceVariant.copy(alpha = .35f),
-                            Modifier.size(21.dp), label = "Next chapter",
-                        )
+                        FolioGlyph(FolioIcon.Next, LocalContentColor.current, Modifier.size(21.dp), label = "Next chapter")
                     }
                 }
             }

@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,32 +39,36 @@ internal fun FolioScreen(
     }
 }
 
-/** A back affordance plus an optional trailing action, aligned across every screen. */
+/** Horizontal inset shared by every screen's content column. */
+internal val FolioGutter = 22.dp
+
+/**
+ * A back affordance plus an optional trailing action, aligned across every screen.
+ * The row is inset so the back glyph lines up with the content gutter below it.
+ */
 @Composable
 internal fun FolioTopBar(
     back: () -> Unit,
+    modifier: Modifier = Modifier,
     backLabel: String = "Back",
     backEnabled: Boolean = true,
-    modifier: Modifier = Modifier,
     title: String? = null,
     action: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = FolioGutter - 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(back, enabled = backEnabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-            FolioGlyph(FolioIcon.Back, LocalContentColor.current, Modifier.size(17.dp))
-            Spacer(Modifier.width(7.dp))
-            Text(backLabel, style = MaterialTheme.typography.labelLarge)
+            FolioButtonLabel(backLabel, FolioIcon.Back, iconSize = 17)
         }
         if (title == null) {
             Spacer(Modifier.weight(1f))
         } else {
             Text(
                 title, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
             )
         }
@@ -70,11 +76,53 @@ internal fun FolioTopBar(
     }
 }
 
+/** Glyph and label laid out the same way inside every Folio button. */
+@Composable
+internal fun FolioButtonLabel(
+    text: String,
+    icon: FolioIcon? = null,
+    iconAfter: Boolean = false,
+    iconSize: Int = 16,
+    style: TextStyle = MaterialTheme.typography.labelLarge,
+) {
+    if (icon != null && !iconAfter) {
+        FolioGlyph(icon, LocalContentColor.current, Modifier.size(iconSize.dp))
+        Spacer(Modifier.width(8.dp))
+    }
+    Text(text, style = style)
+    if (icon != null && iconAfter) {
+        Spacer(Modifier.width(8.dp))
+        FolioGlyph(icon, LocalContentColor.current, Modifier.size(iconSize.dp))
+    }
+}
+
+/** Pill-shaped secondary action with the shared hairline outline. */
+@Composable
+internal fun FolioOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+    content: @Composable RowScope.() -> Unit,
+) {
+    val outline = MaterialTheme.colorScheme.outline
+    OutlinedButton(
+        onClick, modifier, enabled = enabled, shape = CircleShape,
+        border = BorderStroke(1.dp, if (enabled) outline else outline.copy(alpha = .5f)),
+        contentPadding = contentPadding, content = content,
+    )
+}
+
 /** Small capitalised lead-in used above section headings. */
 @Composable
-internal fun FolioEyebrow(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+internal fun FolioEyebrow(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    letterSpacing: Int = 2,
+) {
     Text(
-        text, color = color, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp),
+        text, color = color, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = letterSpacing.sp),
         modifier = modifier,
     )
 }
@@ -87,12 +135,31 @@ internal fun FolioIconTile(
     accent: Color = MaterialTheme.colorScheme.primary,
     size: Int = 44,
 ) {
+    FolioTile(modifier, accent, size) { FolioGlyph(icon, accent, Modifier.size((size * .5f).dp)) }
+}
+
+/** Accent tile carrying a title's initial, used where a book has no artwork. */
+@Composable
+internal fun FolioMonogram(
+    title: String,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    size: Int = 44,
+) {
+    FolioTile(modifier, accent, size) {
+        Text(
+            title.trim().firstOrNull()?.uppercase().orEmpty(), color = accent,
+            style = MaterialTheme.typography.titleLarge,
+        )
+    }
+}
+
+@Composable
+private fun FolioTile(modifier: Modifier, accent: Color, size: Int, content: @Composable () -> Unit) {
     Box(
         modifier.size(size.dp).background(accent.copy(alpha = .13f), RoundedCornerShape((size * .32f).dp)),
         contentAlignment = Alignment.Center,
-    ) {
-        FolioGlyph(icon, accent, Modifier.size((size * .5f).dp))
-    }
+    ) { content() }
 }
 
 /** Outlined pill used for counts and short statuses. */
@@ -121,10 +188,7 @@ internal fun FolioCard(
     val clickable = if (onClick != null && enabled) {
         Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
     } else Modifier
-    Surface(
-        modifier, shape = shape, color = colors.surfaceContainer,
-        border = border, tonalElevation = 1.dp,
-    ) {
+    Surface(modifier, shape = shape, color = colors.surfaceContainer, border = border) {
         Column(Modifier.clip(shape).then(clickable), content = content)
     }
 }
@@ -151,10 +215,10 @@ internal enum class FolioNoticeTone { Error, Info, Success }
 @Composable
 internal fun FolioNotice(text: String, modifier: Modifier = Modifier, tone: FolioNoticeTone = FolioNoticeTone.Error) {
     val colors = MaterialTheme.colorScheme
-    val accent = when (tone) {
-        FolioNoticeTone.Error -> colors.error
-        FolioNoticeTone.Info -> colors.secondary
-        FolioNoticeTone.Success -> colors.primary
+    val (icon, accent) = when (tone) {
+        FolioNoticeTone.Error -> FolioIcon.Alert to colors.error
+        FolioNoticeTone.Info -> FolioIcon.Info to colors.secondary
+        FolioNoticeTone.Success -> FolioIcon.Check to colors.primary
     }
     val container = when (tone) {
         FolioNoticeTone.Error -> colors.errorContainer
@@ -162,10 +226,7 @@ internal fun FolioNotice(text: String, modifier: Modifier = Modifier, tone: Foli
     }
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = container) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
-            FolioGlyph(
-                if (tone == FolioNoticeTone.Success) FolioIcon.Check else FolioIcon.Sparkle,
-                accent, Modifier.padding(top = 1.dp).size(17.dp),
-            )
+            FolioGlyph(icon, accent, Modifier.padding(top = 2.dp).size(17.dp))
             Text(
                 text, color = if (tone == FolioNoticeTone.Error) colors.onErrorContainer else colors.onSurface,
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 10.dp),
@@ -203,6 +264,6 @@ internal fun FolioDialog(
         },
         text = text,
         confirmButton = confirmButton,
-        dismissButton = dismissButton?.let { { it() } },
+        dismissButton = dismissButton,
     )
 }

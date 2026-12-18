@@ -15,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
@@ -71,22 +70,20 @@ internal fun BookSourcesScreen(
 private fun SourcePicker(close: () -> Unit, openFile: () -> Unit, server: String?, openCalibre: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     FolioScreen {
-        FolioTopBar(back = close, modifier = Modifier.padding(horizontal = 14.dp), action = {
-            Text(
-                "F O L I O   /   L I B R A R Y", color = colors.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(end = 12.dp),
+        FolioTopBar(back = close) {
+            FolioEyebrow(
+                "FOLIO / LIBRARY", Modifier.padding(end = 12.dp),
+                color = colors.onSurfaceVariant, letterSpacing = 3,
             )
-        })
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+        }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = FolioGutter)) {
             Surface(
                 shape = MaterialTheme.shapes.large,
                 border = BorderStroke(1.dp, colors.outline),
                 color = Color.Transparent,
             ) {
                 Row(
-                    Modifier.fillMaxWidth()
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF3B3048), Color(0xFF26283A))))
-                        .padding(22.dp),
+                    Modifier.fillMaxWidth().background(FolioFeatureWash).padding(22.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -195,10 +192,9 @@ private fun CalibreServerDialog(url: String?, close: () -> Unit, save: (String) 
                 )
                 if (url != null) TextButton(
                     remove, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
                 ) {
-                    FolioGlyph(FolioIcon.Trash, colors.error, Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Remove saved server", color = colors.error, style = MaterialTheme.typography.labelLarge)
+                    FolioButtonLabel("Remove saved server", FolioIcon.Trash)
                 }
             }
         },

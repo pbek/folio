@@ -14,14 +14,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val Ink = Color(0xFF141925)
-internal val Dusk = Color(0xFF292234)
-internal val Panel = Color(0xFF202636)
-internal val Line = Color(0xFF3B4050)
-internal val Paper = Color(0xFFFFF1E3)
-internal val Muted = Color(0xFFB8B7C4)
-internal val Gold = Color(0xFFEFC294)
-internal val Lilac = Color(0xFFCEC0F3)
+private val Ink = Color(0xFF141925)
+private val Dusk = Color(0xFF292234)
+private val Panel = Color(0xFF202636)
+private val Line = Color(0xFF3B4050)
+private val Paper = Color(0xFFFFF1E3)
+private val Muted = Color(0xFFB8B7C4)
+private val Gold = Color(0xFFEFC294)
+private val Lilac = Color(0xFFCEC0F3)
 
 private val FolioColors = darkColorScheme(
     primary = Gold,
@@ -89,6 +89,10 @@ private val FolioShapes = Shapes(
 
 /** The warm, low-light backdrop every Folio screen shares. */
 internal val FolioBackdrop = Brush.verticalGradient(listOf(Dusk, Ink, Ink))
+
+/** Plum-to-night wash behind cover art and feature panels. */
+internal val FolioCoverWash = Brush.linearGradient(listOf(Color(0xFF4D3A52), Color(0xFF22283B)))
+internal val FolioFeatureWash = Brush.horizontalGradient(listOf(Color(0xFF3B3048), Color(0xFF26283A)))
 
 @Composable
 internal fun FolioTheme(content: @Composable () -> Unit) {

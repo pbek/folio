@@ -37,8 +37,8 @@ internal fun BookmarkControls(book: Book, books: BookStorage, canReturn: Boolean
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BookmarkAction(FolioIcon.Bookmark, "Add bookmark", add)
-        BookmarkAction(FolioIcon.Books, "Bookmarks") {
+        BookmarkAction(FolioIcon.BookmarkAdd, "Add bookmark", add)
+        BookmarkAction(FolioIcon.Bookmark, "Bookmarks") {
             saved = books.savedBookmarks(book)
             showBookmarks = true
         }
@@ -51,9 +51,7 @@ internal fun BookmarkControls(book: Book, books: BookStorage, canReturn: Boolean
             },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            FolioGlyph(FolioIcon.Back, LocalContentColor.current, Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Return to original position", style = MaterialTheme.typography.labelLarge)
+            FolioButtonLabel("Return to original position", FolioIcon.Back)
         }
     }
 
@@ -92,9 +90,7 @@ internal fun BookmarkControls(book: Book, books: BookStorage, canReturn: Boolean
 @Composable
 private fun BookmarkAction(icon: FolioIcon, label: String, onClick: () -> Unit) {
     TextButton(onClick, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), shape = CircleShape) {
-        FolioGlyph(icon, LocalContentColor.current, Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        FolioButtonLabel(label, icon)
     }
 }
 
@@ -106,7 +102,7 @@ private fun BookmarkEditor(book: Book, draft: BookmarkDraft, onDismiss: () -> Un
     FolioDialog(
         onDismiss = onDismiss,
         title = if (editing) "Edit bookmark" else "Add bookmark",
-        icon = if (editing) FolioIcon.Edit else FolioIcon.Bookmark,
+        icon = if (editing) FolioIcon.Edit else FolioIcon.BookmarkAdd,
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 FolioInset(accent = colors.primary) {
@@ -194,7 +190,7 @@ private fun BookmarkList(
                 }
             }
         },
-        confirmButton = { Button(onAdd) { Text("Add bookmark") } },
+        confirmButton = { Button(onAdd) { FolioButtonLabel("Add bookmark", FolioIcon.BookmarkAdd) } },
         dismissButton = { TextButton(onDismiss) { Text("Close") } },
     )
 }
