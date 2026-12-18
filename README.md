@@ -6,11 +6,19 @@ ships with **Kokoro-82M v1.0 (FP32)** and defaults to the Heart voice.
 
 ## Install on Android
 
+### Stable releases
+
+[![Get stable Folio releases on Obtainium](https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png)][obtainium-stable-install]
+
+Tap the badge on your phone and confirm **Import app** in Obtainium. Open
+the Folio entry, pull down to refresh if needed, then tap **Install**.
+This profile tracks stable releases only.
+
 Download the versioned APK from the [latest stable GitHub release](https://github.com/pbek/folio/releases/latest).
 
 ### Continuous builds
 
-[![Get Folio on Obtainium](https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png)][obtainium-install]
+[![Get continuous Folio builds on Obtainium](https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png)][obtainium-install]
 
 Tap the badge on your phone and confirm **Import app** in Obtainium. Open
 the Folio entry, pull down to refresh if needed, then tap **Install**.
@@ -33,7 +41,9 @@ switching back to continuous requires a build of a newer base version. The
 local debug app, `app.folio.reader.dev`, can coexist with either and has its
 own library and bookmarks.
 
-<!-- The badge payload is the URL-encoded .apps[0] from obtainium.json. -->
+[obtainium-stable-install]: https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.folio.reader%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fpbek%2Ffolio%22%2C%22author%22%3A%22pbek%22%2C%22name%22%3A%22Folio%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%7D%22%7D
+
+<!-- The continuous badge payload is the URL-encoded .apps[0] from obtainium.json. -->
 [obtainium-install]: https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.folio.reader%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fpbek%2Ffolio%22%2C%22author%22%3A%22pbek%22%2C%22name%22%3A%22Folio%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5EFolio%20Continuous%20%5C%22%2C%5C%22releaseTitleAsVersion%5C%22%3Atrue%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5B0-9%5D%2B%5B.%5D%5B0-9%5D%2B%5B.%5D%5B0-9%5D%2B%28%5B.%5D%5B0-9%5D%2B%29%3F%24%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5EFolio%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D
 
 ## Screenshots
