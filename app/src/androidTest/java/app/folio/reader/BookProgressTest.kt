@@ -1,6 +1,8 @@
 package app.folio.reader
 
+import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -26,6 +28,23 @@ class BookProgressTest {
     @Test fun readsVersionOneWithoutBookmarks() {
         val legacy = JSONObject(progress.toJson(book)).put("version", 1).apply { remove("bookmarks") }
         assertEquals(progress, BookProgress.fromJson(legacy.toString(), book))
+    }
+
+    @Test fun legacyBookmarkIdsStayStableWhenAnEarlierBookmarkIsRemoved() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("books", Context.MODE_PRIVATE)
+        val key = "bookmarks:${book.id}"
+        val bookmark = BookBookmark(BookPosition(1, 0, 123), voice.id, 1, "Favorite")
+        prefs.edit().putString(key, BookBookmark.encode(listOf(bookmark, bookmark)).toString()).apply()
+        try {
+            val storage = BookStorage(context)
+            val (first, second) = storage.savedBookmarks(book)
+            storage.removeBookmark(book, first.id)
+            storage.updateBookmarkNote(book, second.id, "Updated")
+            assertEquals(listOf(SavedBookmark(second.id, bookmark.copy(note = "Updated"))), storage.savedBookmarks(book))
+        } finally {
+            prefs.edit().remove(key).apply()
+        }
     }
 
     @Test fun rejectsAnotherBook() {

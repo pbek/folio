@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -119,6 +120,26 @@ class BookProgressClipboardTest {
             assertEquals(BookBookmark(BookPosition(), voice.id, 1, note), storage.bookmarks(sampleBook).last())
             compose.onNodeWithText("Return to original position").performScrollTo().performClick()
             compose.waitUntil(timeoutMillis = 5_000) { storage.position(sampleBook) == progress.position }
+
+            compose.onNodeWithText("Bookmarks").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Options for $note").performClick()
+            compose.onNodeWithText("Edit note").performClick()
+            val editedNote = "Updated $note"
+            compose.onNodeWithText("Note (optional)").performTextReplacement(editedNote)
+            compose.onNodeWithText("Save changes").performClick()
+            compose.onNodeWithText(editedNote).assertExists()
+            assertEquals(BookBookmark(BookPosition(), voice.id, 1, editedNote), storage.bookmarks(sampleBook).last())
+
+            compose.onNodeWithContentDescription("Options for $editedNote").performClick()
+            compose.onNodeWithText("Remove bookmark").performClick()
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText(editedNote).assertExists()
+            compose.onNodeWithContentDescription("Options for $editedNote").performClick()
+            compose.onNodeWithText("Remove bookmark").performClick()
+            compose.onNodeWithText("Remove").performClick()
+            compose.onNodeWithText(editedNote).assertDoesNotExist()
+            assertEquals(saved + bookmark + another, storage.bookmarks(sampleBook))
+            assertEquals(progress.position, storage.position(sampleBook))
         }
     }
 

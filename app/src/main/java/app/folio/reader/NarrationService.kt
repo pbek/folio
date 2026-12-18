@@ -83,6 +83,11 @@ internal object ListeningRoom {
         context.startService(Intent(context, NarrationService::class.java).setAction(action)
             .putExtra("argument", argument).putExtra("bookId", bookId))
     }
+
+    fun jumpToBookmark(context: Context, bookId: String, bookmarkId: String) {
+        context.startService(Intent(context, NarrationService::class.java).setAction("bookmark")
+            .putExtra("bookId", bookId).putExtra("bookmarkId", bookmarkId))
+    }
 }
 
 /** Retains one native model per process, and never runs inference concurrently. */
@@ -306,7 +311,7 @@ class NarrationService : MediaSessionService() {
         when (intent?.action) {
             "open" -> openSelection()
             "chapter" -> selectChapter(intent.getIntExtra("argument", 0))
-            "bookmark" -> selectBookmark(intent.getStringExtra("bookId"), intent.getIntExtra("argument", -1))
+            "bookmark" -> selectBookmark(intent.getStringExtra("bookId"), intent.getStringExtra("bookmarkId"))
             "bookmark-return" -> returnFromBookmark(intent.getStringExtra("bookId"))
             "skip" -> skip(intent.getIntExtra("argument", 0))
             "toggle" -> toggle()
@@ -486,11 +491,11 @@ class NarrationService : MediaSessionService() {
         jump(current.timeline.index(BookPosition(chapter)), autoplay = player.playWhenReady && !isFinished())
     }
 
-    private fun selectBookmark(id: String?, index: Int) {
+    private fun selectBookmark(id: String?, bookmarkId: String?) {
         if (ListeningRoom.book.value?.id != id) return
         openSelection()
         val current = book?.takeIf { it.id == id } ?: return
-        val bookmark = storage.bookmarks(current).getOrNull(index) ?: return
+        val bookmark = storage.savedBookmarks(current).firstOrNull { it.id == bookmarkId }?.bookmark ?: return
         storage.rememberBookmarkReturn(current, currentPosition(current), voice)
         val offset = bookmark.position.offsetMs.takeIf { bookmark.voiceId == voice.id } ?: 0
         jump(current.timeline.index(bookmark.position), autoplay = player.playWhenReady && !isFinished(), offset = offset)

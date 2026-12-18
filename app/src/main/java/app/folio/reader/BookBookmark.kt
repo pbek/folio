@@ -9,11 +9,12 @@ internal data class BookBookmark(
     val word: Int?,
     val note: String = "",
 ) {
-    fun label(book: Book): String {
-        val chapter = book.chapters[position.chapter]
-        val location = word?.let { "≈ word $it" } ?: "Passage ${position.passage + 1}"
-        return "Chapter ${position.chapter + 1}: ${chapter.title} · $location"
-    }
+    val location: String get() = word?.let { "≈ word $it" } ?: "Passage ${position.passage + 1}"
+
+    fun label(book: Book): String = "Chapter ${position.chapter + 1}: ${book.chapters[position.chapter].title} · $location"
+
+    fun toJson(): JSONObject = position.toJson().put("voiceId", voiceId)
+        .put("word", word ?: JSONObject.NULL).put("note", note)
 
     companion object {
         const val MAX_NOTE_LENGTH = 500
@@ -27,16 +28,14 @@ internal data class BookBookmark(
         }
 
         fun encode(bookmarks: List<BookBookmark>): JSONArray = JSONArray().apply {
-            for (bookmark in bookmarks) {
-                put(bookmark.position.toJson()
-                    .put("voiceId", bookmark.voiceId)
-                    .put("word", bookmark.word ?: JSONObject.NULL)
-                    .put("note", bookmark.note))
-            }
+            for (bookmark in bookmarks) put(bookmark.toJson())
         }
 
         fun decode(json: JSONArray, book: Book): List<BookBookmark> = List(json.length()) { index ->
-            val entry = json.optJSONObject(index)
+            decode(json.optJSONObject(index), book)
+        }
+
+        fun decode(entry: JSONObject?, book: Book): BookBookmark {
             val position = entry?.bookPosition(book)
             val voiceId = entry?.opt("voiceId") as? String
             val note = entry?.opt("note") as? String
@@ -45,10 +44,12 @@ internal data class BookBookmark(
                 note != null && note.length <= MAX_NOTE_LENGTH &&
                 (word === JSONObject.NULL || (word is Int && word in 1..book.chapters[position.chapter].words))
             ) { "The imported bookmarks aren’t valid for this book." }
-            BookBookmark(position, voiceId, word as? Int, note)
+            return BookBookmark(position, voiceId, word as? Int, note)
         }
     }
 }
+
+internal data class SavedBookmark(val id: String, val bookmark: BookBookmark)
 
 internal data class BookmarkReturnPoint(val position: BookPosition, val voiceId: String)
 

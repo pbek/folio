@@ -1,11 +1,13 @@
 package app.folio.reader
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import java.io.File
 import java.io.InputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -108,9 +110,16 @@ internal class BookStorage(private val context: Context) {
 
     fun position(book: Book): BookPosition = bookmark(book.id) ?: BookPosition()
 
-    fun bookmarks(book: Book): List<BookBookmark> =
-        prefs.getString("bookmarks:${book.id}", null)
-            ?.let { BookBookmark.decode(JSONArray(it), book) }.orEmpty()
+    fun bookmarks(book: Book): List<BookBookmark> = savedBookmarks(book).map { it.bookmark }
+
+    fun savedBookmarks(book: Book): List<SavedBookmark> {
+        val stored = prefs.getString("bookmarks:${book.id}", null)?.let(::JSONArray) ?: return emptyList()
+        return List(stored.length()) { index ->
+            val entry = stored.getJSONObject(index)
+            val id = entry.optString("id").ifEmpty { "legacy:$index" }
+            SavedBookmark(id, BookBookmark.decode(entry, book))
+        }
+    }
 
     fun captureBookmark(book: Book): BookBookmark {
         ListeningRoom.service?.captureBookmark(book.id)?.let { return it }
@@ -120,7 +129,25 @@ internal class BookStorage(private val context: Context) {
     }
 
     fun addBookmark(book: Book, bookmark: BookBookmark) {
-        prefs.edit().putString("bookmarks:${book.id}", BookBookmark.encode(bookmarks(book) + bookmark).toString()).apply()
+        prefs.edit().putBookmarks(book, savedBookmarks(book) + SavedBookmark(UUID.randomUUID().toString(), bookmark)).apply()
+    }
+
+    fun updateBookmarkNote(book: Book, id: String, note: String) {
+        val updated = savedBookmarks(book).map {
+            if (it.id == id) it.copy(bookmark = it.bookmark.copy(note = note)) else it
+        }
+        prefs.edit().putBookmarks(book, updated).apply()
+    }
+
+    fun removeBookmark(book: Book, id: String) {
+        prefs.edit().putBookmarks(book, savedBookmarks(book).filterNot { it.id == id }).apply()
+    }
+
+    private fun SharedPreferences.Editor.putBookmarks(book: Book, bookmarks: List<SavedBookmark>): SharedPreferences.Editor {
+        val json = JSONArray()
+        // Pin IDs on every write so removing an older entry cannot shift the IDs of legacy bookmarks.
+        for (entry in bookmarks) json.put(entry.bookmark.toJson().put("id", entry.id))
+        return putString("bookmarks:${book.id}", json.toString())
     }
 
     fun hasBookmarkReturn(book: Book): Boolean = prefs.contains("bookmarkReturn:${book.id}")
@@ -212,10 +239,11 @@ internal class BookStorage(private val context: Context) {
         }
         if (options.speed) edit.putFloat("speed:${book.id}", progress.speed)
         if (options.bookmarks) {
-            val saved = bookmarks(book)
-            val seen = saved.toHashSet()
-            val merged = saved + progress.bookmarks.filter { seen.add(it) }
-            edit.putString("bookmarks:${book.id}", BookBookmark.encode(merged).toString())
+            val saved = savedBookmarks(book)
+            val seen = saved.mapTo(mutableSetOf()) { it.bookmark }
+            val added = progress.bookmarks.filter { seen.add(it) }
+                .map { SavedBookmark(UUID.randomUUID().toString(), it) }
+            edit.putBookmarks(book, saved + added)
         }
         edit.apply()
         if (reloadPosition) service?.reloadProgress(book.id)
