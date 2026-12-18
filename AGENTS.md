@@ -1,5 +1,12 @@
 # Repository instructions
 
+## Changelog
+
+Keep [CHANGELOG.md](CHANGELOG.md) up to date. In the same change, add or update
+an entry under `[Unreleased]` for user-visible changes and notable changes to
+installation or release workflows. Write entries for readers, grouping related
+changes by outcome rather than listing individual commits.
+
 ## Commit messages
 
 Use a short, imperative subject in the form `type: description`. Start the

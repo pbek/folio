@@ -2,7 +2,13 @@
 
 ## [Unreleased]
 
-- See estimated listening time elapsed, remaining, and total for the current chapter and the whole book, plus the estimated duration of each chapter. Estimates include narration pauses and update with playback speed.
+- See elapsed, remaining, and total listening time for the current chapter and the whole book, plus a duration for every chapter. Estimates include narration pauses and adjust to playback speed.
+- Save listening bookmarks with notes from the player or reader. Edit or delete bookmarks, jump to one, and return to your original listening position.
+- Transfer progress between Folio installations through the clipboard. When importing progress for the same EPUB, choose which items to restore: listening position, narrator, playback speed, or bookmarks. Imported bookmarks merge with existing ones.
+- Refreshed the player, library, book sources, catalog, reader, voice picker, and dialogs with consistent styling and clearer controls. Voice filters now scroll on narrow screens.
+- Added a one-tap Obtainium setup link for stable releases alongside the existing continuous-build link.
+- Licensed Folio under GPL-3.0-only, bundled license notices, and documented local F-Droid build verification.
+- Added `just deploy-release` to build, install, and launch a signed APK using Vaultwarden credentials or a local keystore.
 
 ## [2026.12.0]
 
