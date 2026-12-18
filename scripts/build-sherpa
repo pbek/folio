@@ -21,6 +21,9 @@ unzip -q "$onnx_runtime" 'headers/*' 'jni/*/libonnxruntime.so' -d "$work/onnxrun
 
 # Avoid recording checkout and build paths in the JNI library's log messages.
 prefix_maps="-ffile-prefix-map=\"$source_dir\"=sherpa-onnx -ffile-prefix-map=\"$work\"=build"
+# AGP strips debug information after linking. Omit it here so that debug
+# paths cannot affect the ELF build ID that remains in the packaged library.
+release_flags="-g0 $prefix_maps"
 export SHERPA_ONNXRUNTIME_INCLUDE_DIR="$work/onnxruntime/headers"
 for abi in arm64-v8a x86_64; do
   export SHERPA_ONNXRUNTIME_LIB_DIR="$work/onnxruntime/jni/$abi"
@@ -29,8 +32,8 @@ for abi in arm64-v8a x86_64; do
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_SKIP_RPATH=ON \
-    -DCMAKE_C_FLAGS="$prefix_maps" \
-    -DCMAKE_CXX_FLAGS="$prefix_maps" \
+    -DCMAKE_C_FLAGS="$release_flags" \
+    -DCMAKE_CXX_FLAGS="$release_flags" \
     -DANDROID_ABI="$abi" \
     -DANDROID_PLATFORM=android-28 \
     -DBUILD_SHARED_LIBS=OFF \
