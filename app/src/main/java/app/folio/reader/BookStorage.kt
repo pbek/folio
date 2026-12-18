@@ -145,6 +145,29 @@ internal class BookStorage(private val context: Context) {
 
     fun speed(book: Book): Float = prefs.getFloat("speed:${book.id}", DEFAULT_PLAYBACK_SPEED)
 
+    fun exportProgress(book: Book): String {
+        ListeningRoom.service?.savePosition(book.id)
+        val positionVoice = voice(book)
+        return BookProgress(position(book), requestedVoice(book) ?: positionVoice, positionVoice, speed(book)).toJson(book)
+    }
+
+    /** Apply settings together and report whether the selected narrator needs a download. */
+    fun importProgress(book: Book, progress: BookProgress): Boolean {
+        val needsDownload = progress.voice.downloadable && !ModelDownloads.isInstalled(context)
+        val voice = if (needsDownload) {
+            progress.positionVoice.takeUnless { it.downloadable } ?: heartVoice
+        } else progress.voice
+        val position = if (voice == progress.positionVoice) progress.position else progress.position.copy(offsetMs = 0)
+        prefs.edit()
+            .putString("position:${book.id}", position.serialized())
+            .putString("voice:${book.id}", voice.id)
+            .putString("requestedVoice:${book.id}", progress.voice.id)
+            .putFloat("speed:${book.id}", progress.speed)
+            .apply()
+        ListeningRoom.service?.reloadProgress(book.id)
+        return needsDownload
+    }
+
     fun saveSpeed(book: Book, speed: Float) {
         prefs.edit().putFloat("speed:${book.id}", speed).apply()
     }

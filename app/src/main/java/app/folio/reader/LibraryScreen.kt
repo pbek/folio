@@ -1,5 +1,7 @@
 package app.folio.reader
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -11,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -34,10 +38,54 @@ internal fun LibraryScreen(
     var entries by remember { mutableStateOf<List<LibraryBook>?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
     var clearing by remember { mutableStateOf(false) }
+    var transferring by remember { mutableStateOf(false) }
+    var pasteEntry by remember { mutableStateOf<LibraryBook?>(null) }
+    var pendingImport by remember { mutableStateOf<Pair<Book, BookProgress>?>(null) }
     var audioDialog by remember { mutableStateOf<LibraryBook?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
+    val snackbar = remember { SnackbarHostState() }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val busy = opening != null || clearing || transferring || pasteEntry != null
+    fun transferProgress(entry: LibraryBook, paste: Boolean) {
+        transferring = true
+        scope.launch {
+            val feedback = try {
+                if (paste) {
+                    val clip = clipboard.primaryClip
+                    val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text else null
+                    require(!text.isNullOrBlank()) { "Copy a Folio book progress JSON first." }
+                    val book = ListeningRoom.book.value?.takeIf { it.id == entry.id } ?: books.openSaved(entry.id)
+                    pendingImport = book to BookProgress.fromJson(text, book)
+                    null
+                } else {
+                    val book = ListeningRoom.book.value?.takeIf { it.id == entry.id } ?: books.openSaved(entry.id)
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Folio book progress", books.exportProgress(book)))
+                    "Copied book progress."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (invalid: IllegalArgumentException) {
+                invalid.message ?: "Couldn't read book progress."
+            } catch (failure: Exception) {
+                android.util.Log.w("Folio", "Could not transfer book progress", failure)
+                "Couldn't ${if (paste) "paste" else "copy"} book progress. Try again."
+            } finally {
+                transferring = false
+            }
+            if (feedback != null) snackbar.showSnackbar(feedback)
+        }
+    }
+    // Android restricts clipboard reads to the focused window. Let the menu return focus first.
+    LaunchedEffect(pasteEntry, windowFocused) {
+        val entry = pasteEntry ?: return@LaunchedEffect
+        if (windowFocused) {
+            pasteEntry = null
+            transferProgress(entry, paste = true)
+        }
+    }
     LaunchedEffect(books) {
         try {
             entries = books.library()
@@ -50,6 +98,32 @@ internal fun LibraryScreen(
     }
     BackHandler(onBack = close)
     val colors = MaterialTheme.colorScheme
+    pendingImport?.let { (book, progress) ->
+        val position = progress.position
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text("Replace book progress?") },
+            text = {
+                Text("Replace the saved progress for ${book.title} with chapter ${position.chapter + 1}, " +
+                    "passage ${position.passage + 1}${if (position.finished) " (finished)" else ""}, " +
+                    "${progress.voice.name} at ${progress.speed}×." +
+                    (if (book.id == selected) " Playback will pause." else ""))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingImport = null
+                    val needsDownload = books.importProgress(book, progress)
+                    entries = entries?.map { if (it.id == book.id) it.copy(position = books.position(book)) else it }
+                    scope.launch {
+                        snackbar.showSnackbar(if (needsDownload) {
+                            "Progress restored. Download ${progress.voice.model} to use ${progress.voice.name}."
+                        } else "Book progress restored.")
+                    }
+                }) { Text("Replace progress") }
+            },
+            dismissButton = { TextButton({ pendingImport = null }) { Text("Cancel") } },
+        )
+    }
     audioDialog?.let { entry ->
         AlertDialog(
             onDismissRequest = { audioDialog = null },
@@ -93,7 +167,7 @@ internal fun LibraryScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(close) { Text("Back") }
-                        OutlinedButton(add, enabled = opening == null && !clearing) { Text("Book sources") }
+                        OutlinedButton(add, enabled = !busy) { Text("Book sources") }
                     }
                     Spacer(Modifier.height(18.dp))
                     Text("OFFLINE BOOKSHELF", color = colors.primary, fontSize = 11.sp,
@@ -104,7 +178,7 @@ internal fun LibraryScreen(
                         color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
                 }
                 val shelf = entries
-                if ((shelf == null && error == null) || opening != null || clearing) {
+                if ((shelf == null && error == null) || busy) {
                     item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 }
                 error?.let { item { Text(it, color = colors.error) } }
@@ -140,7 +214,7 @@ internal fun LibraryScreen(
                                 }
                             }
                         },
-                        enabled = opening == null && !clearing && entry.chapters > 0,
+                        enabled = !busy && entry.chapters > 0,
                         shape = RoundedCornerShape(20.dp),
                         color = colors.surface,
                         border = BorderStroke(1.dp, if (current) colors.primary else colors.outline),
@@ -167,18 +241,38 @@ internal fun LibraryScreen(
                                 }, color = colors.primary, style = MaterialTheme.typography.labelMedium,
                                     modifier = Modifier.padding(top = 6.dp))
                             }
-                            IconButton(
-                                onClick = { audioDialog = entry },
-                                enabled = opening == null && !clearing,
-                                modifier = Modifier.semantics { contentDescription = "Audio options for ${entry.title}" },
-                            ) {
-                                Text("⋮", color = colors.primary, fontSize = 24.sp,
-                                    modifier = Modifier.clearAndSetSemantics {})
+                            Box {
+                                var expanded by remember { mutableStateOf(false) }
+                                IconButton(
+                                    onClick = { expanded = true },
+                                    enabled = !busy,
+                                    modifier = Modifier.semantics { contentDescription = "Book options for ${entry.title}" },
+                                ) {
+                                    Text("⋮", color = colors.primary, fontSize = 24.sp,
+                                        modifier = Modifier.clearAndSetSemantics {})
+                                }
+                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Copy progress to clipboard") },
+                                        enabled = entry.chapters > 0,
+                                        onClick = { expanded = false; transferProgress(entry, paste = false) },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Paste progress from clipboard") },
+                                        enabled = entry.chapters > 0,
+                                        onClick = { expanded = false; pasteEntry = entry },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Clear saved audio") },
+                                        onClick = { expanded = false; audioDialog = entry },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
 }

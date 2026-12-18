@@ -115,9 +115,27 @@ play/pause, and passage skips on your home screen. Tap the cover to open Folio.
 **Library** lists the EPUBs imported from Files or downloaded from Calibre-Web.
 Select a book to return to its saved passage and time offset. Folio reopens
 the last book at launch, and reimporting an identical EPUB reuses its bookmark.
-Use a book's **Audio options** in the library to clear its saved narration
-while keeping the book and bookmark. Folio also cleans up saved audio for
+Use **⋮ → Clear saved audio** on a book to remove its saved narration while
+keeping the book and bookmark. Folio also cleans up saved audio for
 missing EPUBs and books you haven't listened to in 30 days.
+
+### Transfer book progress
+
+In **Library**, open a book’s **⋮** menu and choose **Copy progress to clipboard**.
+On the receiving installation (for example, Folio Dev), open the same EPUB,
+copy the JSON to that device’s clipboard, and choose **Paste progress from
+clipboard** from the book’s menu. Confirm to replace its saved progress.
+**Read along** follows the restored passage; temporary free-scroll browsing
+isn’t exported. Playback does not start automatically. If the narrator model
+is missing, Folio keeps your narrator choice but falls back to an installed
+voice and resumes at the start of the passage if the voice changes.
+
+The clipboard contains versioned `folio-book-progress` JSON, not the book
+or its audio. It identifies the EPUB by SHA-256 (`book.id`) and records the
+zero-based chapter and passage, the position within that passage in milliseconds
+(`offsetMs`), the finished flag, the selected voice (`voiceId`), the voice the
+offset was measured against (`positionVoiceId`), and playback speed. Other apps
+need to support this format to restore progress from it.
 
 ## Calibre-Web
 

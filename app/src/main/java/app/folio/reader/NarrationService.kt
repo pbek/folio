@@ -406,6 +406,19 @@ class NarrationService : MediaSessionService() {
         val current = ListeningRoom.book.value ?: return
         if (book?.id == current.id) return
         save()
+        loadProgress(current)
+    }
+
+    internal fun savePosition(id: String) {
+        if (book?.id == id) save()
+    }
+
+    internal fun reloadProgress(id: String) {
+        val current = book ?: return
+        if (current.id == id) loadProgress(current)
+    }
+
+    private fun loadProgress(current: Book) {
         val selectedVoice = storage.availableVoice(current)
         val position = storage.position(current).let {
             if (selectedVoice == storage.voice(current)) it else {
@@ -545,7 +558,7 @@ class NarrationService : MediaSessionService() {
             player.addMediaItem(item)
             when {
                 oldCount == 0 -> {
-                    player.seekTo(0, offsetMs)
+                    player.seekTo(0, offsetMs.coerceAtMost(audio.durationMs))
                     player.prepare()
                 }
                 ranDry -> player.seekToDefaultPosition(oldCount)

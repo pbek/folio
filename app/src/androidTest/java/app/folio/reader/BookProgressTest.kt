@@ -1,0 +1,44 @@
+package app.folio.reader
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class BookProgressTest {
+    private val book = Book(
+        title = "A test book",
+        author = "Test author",
+        chapters = List(2) { Chapter("Chapter $it", List(3) { Passage("Text", 0) }) },
+        id = "test-book",
+    )
+    private val voice = kokoroVoices.first()
+    private val progress = BookProgress(BookPosition(1, 2, 7654, finished = true), voice, heartVoice, 1.15f)
+
+    @Test fun roundTripsPositionAndBothVoiceIds() {
+        assertEquals(progress, BookProgress.fromJson(progress.toJson(book), book))
+    }
+
+    @Test fun rejectsAnotherBook() {
+        assertThrows(IllegalArgumentException::class.java) {
+            BookProgress.fromJson(progress.toJson(book), book.copy(id = "different-book"))
+        }
+    }
+
+    @Test fun rejectsUnsupportedOrMalformedProgress() {
+        val json = progress.toJson(book)
+        val chapter = JSONObject(json).apply { getJSONObject("position").put("chapter", 2) }
+        val passage = JSONObject(json).apply { getJSONObject("position").put("passage", -1) }
+        val offset = JSONObject(json).apply { getJSONObject("position").put("offsetMs", 1.5) }
+        val earlyFinish = JSONObject(json).apply { getJSONObject("position").put("passage", 1) }
+        val invalid = listOf("not JSON", "$json {}", chapter, passage, offset, earlyFinish,
+            JSONObject(json).put("version", 2), JSONObject(json).put("speed", 0.1),
+            JSONObject(json).put("voiceId", "unknown"))
+        for (value in invalid) {
+            assertThrows(IllegalArgumentException::class.java) { BookProgress.fromJson(value.toString(), book) }
+        }
+    }
+}
