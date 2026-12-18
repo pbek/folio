@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun ReaderScreen(book: Book, playback: Playback, close: () -> Unit, toggle: () -> Unit) {
+internal fun ReaderScreen(book: Book, playback: Playback, books: BookStorage, close: () -> Unit, toggle: () -> Unit) {
     BackHandler(onBack = close)
     val audioChapter = playback.chapter.coerceIn(book.chapters.indices)
     var browseChapter by rememberSaveable { mutableIntStateOf(audioChapter) }
@@ -88,6 +88,7 @@ internal fun ReaderScreen(book: Book, playback: Playback, close: () -> Unit, tog
                     }
                 }
                 HorizontalDivider(color = colors.outline)
+                BookmarkControls(book, books, onJump = { follow = true })
                 Row(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton({ browseChapter = index - 1; follow = false }, enabled = index > 0) { Text("Previous") }

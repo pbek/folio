@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
         }
         if (readerOpen && readingBook != null) {
             key(readingBook.id) {
-                ReaderScreen(readingBook, playback, close = { readerOpen = false },
+                ReaderScreen(readingBook, playback, books, close = { readerOpen = false },
                     toggle = { ListeningRoom.send(this, "toggle") })
             }
             return
@@ -195,7 +195,7 @@ class MainActivity : ComponentActivity() {
                             Text("Try the sample book")
                         }
                     } else {
-                        BookPlayer(current, playback, read = { readerOpen = true }, voices = { voicesOpen = true },
+                        BookPlayer(current, playback, books, read = { readerOpen = true }, voices = { voicesOpen = true },
                             send = { action, index -> ListeningRoom.send(this@MainActivity, action, index) })
                     }
                     importError?.let { ErrorCard(it) }
@@ -208,7 +208,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BookPlayer(book: Book, state: Playback, read: () -> Unit, voices: () -> Unit, send: (String, Int) -> Unit) {
+private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: () -> Unit, voices: () -> Unit, send: (String, Int) -> Unit) {
     val chapterIndex = state.chapter.coerceIn(book.chapters.indices)
     val chapter = book.chapters[chapterIndex]
     val number = remember { NumberFormat.getIntegerInstance() }
@@ -303,6 +303,7 @@ private fun BookPlayer(book: Book, state: Playback, read: () -> Unit, voices: ()
     OutlinedButton(read, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Text("Read along")
     }
+    key(book.id) { BookmarkControls(book, books) }
     Spacer(Modifier.height(24.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Chapters", titleStyle(25), modifier = Modifier.weight(1f).semantics { heading() })

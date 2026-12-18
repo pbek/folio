@@ -82,6 +82,11 @@ internal object ListeningRoom {
         context.startService(Intent(context, NarrationService::class.java).setAction(action)
             .putExtra("argument", argument))
     }
+
+    fun jumpToBookmark(context: Context, bookId: String, index: Int) {
+        context.startService(Intent(context, NarrationService::class.java).setAction("bookmark")
+            .putExtra("bookId", bookId).putExtra("argument", index))
+    }
 }
 
 /** Retains one native model per process, and never runs inference concurrently. */
@@ -305,6 +310,7 @@ class NarrationService : MediaSessionService() {
         when (intent?.action) {
             "open" -> openSelection()
             "chapter" -> selectChapter(intent.getIntExtra("argument", 0))
+            "bookmark" -> selectBookmark(intent.getStringExtra("bookId"), intent.getIntExtra("argument", -1))
             "skip" -> skip(intent.getIntExtra("argument", 0))
             "toggle" -> toggle()
             "speed" -> stepSpeed(intent.getIntExtra("argument", 0))
@@ -413,6 +419,20 @@ class NarrationService : MediaSessionService() {
         if (book?.id == id) save()
     }
 
+    internal fun captureBookmark(id: String): BookBookmark? {
+        val current = book?.takeIf { it.id == id } ?: return null
+        val index = currentIndex()
+        val offset = currentOffset()
+        val duration = queuedDurations[index] ?: player.duration
+        val fraction = when {
+            isFinished() -> 1f
+            duration > 0 -> offset.toFloat() / duration
+            offset == 0L -> 0f
+            else -> null
+        }
+        return BookBookmark.capture(current, current.timeline.position(index).copy(offsetMs = offset), voice.id, fraction)
+    }
+
     internal fun reloadProgress(id: String) {
         val current = book ?: return
         if (current.id == id) loadProgress(current)
@@ -464,6 +484,15 @@ class NarrationService : MediaSessionService() {
         jump(current.timeline.index(BookPosition(chapter)), autoplay = player.playWhenReady && !isFinished())
     }
 
+    private fun selectBookmark(id: String?, index: Int) {
+        if (ListeningRoom.book.value?.id != id) return
+        openSelection()
+        val current = book?.takeIf { it.id == id } ?: return
+        val bookmark = storage.bookmarks(current).getOrNull(index) ?: return
+        val offset = bookmark.position.offsetMs.takeIf { bookmark.voiceId == voice.id } ?: 0
+        jump(current.timeline.index(bookmark.position), autoplay = player.playWhenReady && !isFinished(), offset = offset)
+    }
+
     private fun skip(delta: Int) {
         val timeline = book?.timeline ?: return
         val target = currentIndex() + delta
@@ -471,16 +500,16 @@ class NarrationService : MediaSessionService() {
         jump(target, autoplay = player.playWhenReady && !isFinished())
     }
 
-    private fun jump(target: Int, autoplay: Boolean) {
+    private fun jump(target: Int, autoplay: Boolean, offset: Long = 0) {
         if (error == null && !completed && player.playbackState != Player.STATE_IDLE &&
             target in first until next && player.mediaItemCount > 0
         ) {
-            player.seekToDefaultPosition(target - first)
+            player.seekTo(target - first, offset.coerceAtMost(queuedDurations.getValue(target)))
             if (autoplay) requestPlayback() else player.pause()
             maintainQueue()
             save()
         } else {
-            startAt(target, 0, autoplay)
+            startAt(target, offset, autoplay)
         }
     }
 

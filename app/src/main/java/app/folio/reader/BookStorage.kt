@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class LibraryBook(
@@ -106,6 +107,21 @@ internal class BookStorage(private val context: Context) {
         }
 
     fun position(book: Book): BookPosition = bookmark(book.id) ?: BookPosition()
+
+    fun bookmarks(book: Book): List<BookBookmark> =
+        prefs.getString("bookmarks:${book.id}", null)
+            ?.let { BookBookmark.decode(JSONArray(it), book) }.orEmpty()
+
+    fun captureBookmark(book: Book): BookBookmark {
+        ListeningRoom.service?.captureBookmark(book.id)?.let { return it }
+        val saved = position(book)
+        val position = book.timeline.position(book.timeline.index(saved)).copy(offsetMs = saved.offsetMs)
+        return BookBookmark.capture(book, position, voice(book).id, 0f.takeIf { position.offsetMs == 0L })
+    }
+
+    fun addBookmark(book: Book, bookmark: BookBookmark) {
+        prefs.edit().putString("bookmarks:${book.id}", BookBookmark.encode(bookmarks(book) + bookmark).toString()).apply()
+    }
 
     fun requestVoice(book: Book, voice: NarrationVoice) {
         prefs.edit().putString("requestedVoice:${book.id}", voice.id).apply()
