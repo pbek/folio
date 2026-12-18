@@ -1,0 +1,3 @@
+[submodule "third-party/sherpa-onnx"]
+	path = third-party/sherpa-onnx
+	url = https://github.com/k2-fsa/sherpa-onnx.git

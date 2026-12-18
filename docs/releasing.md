@@ -11,9 +11,15 @@
    in [`CHANGELOG.md`](../CHANGELOG.md) and add an English Fastlane changelog
    at `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (at most
    500 characters). Update the store listing and screenshots as needed.
-4. Run `devenv shell -- just check-fdroid-metadata check-release` and test the
-   candidate on a device. `devenv shell -- just build-fdroid` builds just the
-   unsigned APK, at `app/build/outputs/apk/release/app-release-unsigned.apk`.
+4. Run `git submodule update --init` and
+   `devenv shell -- just check-fdroid-metadata check-release`.
+   `devenv shell -- just build-fdroid` builds just the unsigned APK, at
+   `app/build/outputs/apk/release/app-release-unsigned.apk`.
+5. Open a pull request to `main` from a `release-<version>` branch in this
+   repository. The Release workflow provides a signed candidate without
+   publishing it. On a test device, start with the current stable APK and
+   add a book and listening progress. Install the candidate as an update and
+   verify that the library and position survive and Kokoro plays offline.
 
 On `main`, CI appends the Actions run number `N` to the base version (for
 example, `2026.12.0.7`). Its Android code is `VERSION_CODE - 100000 + N`, so
@@ -56,25 +62,24 @@ Before submitting, resolve these Folio-specific requirements:
   with a source rebuild of the shipped eSpeak data. Confirm whether F-Droid
   accepts the bundled data and the optional OpenRAIL-M-licensed Supertonic
   download.
-- Make the stable reference APK buildable with an F-Droid-accepted, pinned
-  source build of sherpa-onnx and its native dependencies. The current
-  `scripts/fetch-narrator` fetches a prebuilt upstream AAR and model archive as
-  part of Gradle. Arrange for the build recipe to prepare approved assets before
-  Gradle runs, and verify that the independent build produces the same APK.
-  Confirm toolchain availability and APK size with F-Droid.
+- Confirm toolchain availability and APK size with F-Droid. Kokoro is
+  bundled for offline narration from first launch and accounts for most of
+  the roughly 450 MB download. Per-ABI builds would still include the same
+  model and voice data.
 
-The local native build trial used sherpa-onnx
+The `sherpa` Gradle module generates an AAR from the pinned sherpa-onnx submodule
 [`11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf`](https://github.com/k2-fsa/sherpa-onnx/tree/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf),
 NDK `28.2.13676358` (r28c), and Maven Central's
 `com.microsoft.onnxruntime:onnxruntime-android:1.28.0`. The JNI library built
-for `arm64-v8a` and `x86_64` in F-Droid's Debian build image with TTS and JNI
-enabled and the unused C API disabled. Independent builds produced identical
-JNI libraries and AARs. With that AAR, a local `fdroid build --test` on JDK 21
-passed the APK scanner and reproduced a Gradle-signed reference APK made
-with a temporary key. The test APK also narrated the sample book on the
-x86-64 emulator with Wi-Fi and mobile data disabled. These native inputs
-differ from the published 2026.12.0 APK and need a new signed reference
-release.
+for `arm64-v8a` and `x86_64` by [`scripts/build-sherpa`](../scripts/build-sherpa),
+with TTS and JNI enabled and the unused C API disabled. Both the release workflow
+and F-Droid recipe use the same Gradle module on JDK 21, with Java and Kotlin
+targeting JVM 17. The model fetch script verifies the pinned Kokoro archive.
+
+A separate native build trial with these inputs passed `fdroid build --test`,
+the APK scanner, and signature reproduction with a temporary key. It also
+narrated the sample book on an x86-64 emulator while offline. Submission
+requires reproducing the published APK with Folio's real signing key.
 
 Then submit `metadata/app.folio.reader.yml` to
 [fdroiddata](https://gitlab.com/fdroid/fdroiddata). The recipe should use the

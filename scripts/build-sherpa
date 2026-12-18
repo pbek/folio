@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+source_dir="$1"
+kotlin_dir="$2"
+jni_dir="$3"
+ndk="$4"
+onnx_runtime="$5"
+
+if [[ ! -f "$source_dir/sherpa-onnx/kotlin-api/Tts.kt" ]]; then
+  echo 'Initialize the sherpa-onnx submodule with git submodule update --init.' >&2
+  exit 1
+fi
+printf '%s  %s\n' f351a0638696f54b35184290dbc001d66daae17281ad0b548d2c70347d53b8a9 \
+  "$onnx_runtime" | sha256sum --check --status
+
+mkdir -p "$(dirname "$jni_dir")"
+work="$(mktemp -d "$(dirname "$jni_dir")/.build.XXXXXX")"
+trap 'rm -rf -- "$work"' EXIT
+unzip -q "$onnx_runtime" 'headers/*' 'jni/*/libonnxruntime.so' -d "$work/onnxruntime"
+
+# Avoid recording checkout and build paths in the JNI library's log messages.
+prefix_maps="-ffile-prefix-map=\"$source_dir\"=sherpa-onnx -ffile-prefix-map=\"$work\"=build"
+export SHERPA_ONNXRUNTIME_INCLUDE_DIR="$work/onnxruntime/headers"
+for abi in arm64-v8a x86_64; do
+  export SHERPA_ONNXRUNTIME_LIB_DIR="$work/onnxruntime/jni/$abi"
+  build="$work/$abi"
+  cmake -S "$source_dir" -B "$build" -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_SKIP_RPATH=ON \
+    -DCMAKE_C_FLAGS="$prefix_maps" \
+    -DCMAKE_CXX_FLAGS="$prefix_maps" \
+    -DANDROID_ABI="$abi" \
+    -DANDROID_PLATFORM=android-28 \
+    -DBUILD_SHARED_LIBS=OFF \
+    -DSHERPA_ONNX_ENABLE_BINARY=OFF \
+    -DSHERPA_ONNX_ENABLE_C_API=OFF \
+    -DSHERPA_ONNX_ENABLE_JNI=ON \
+    -DSHERPA_ONNX_ENABLE_PORTAUDIO=OFF \
+    -DSHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION=OFF \
+    -DSHERPA_ONNX_ENABLE_TTS=ON \
+    -DSHERPA_ONNX_ENABLE_WEBSOCKET=OFF
+  cmake --build "$build" --target sherpa-onnx-jni --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+  mkdir -p "$work/jniLibs/$abi"
+  cp "$build/lib/libsherpa-onnx-jni.so" "$SHERPA_ONNXRUNTIME_LIB_DIR/libonnxruntime.so" \
+    "$work/jniLibs/$abi/"
+done
+
+mkdir -p "$kotlin_dir" "$jni_dir"
+cp "$source_dir/sherpa-onnx/kotlin-api/Tts.kt" "$kotlin_dir/"
+cp -R "$work/jniLibs/." "$jni_dir/"

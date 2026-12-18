@@ -3,3 +3,4 @@ Star favorite narrators for quick switching.
 Save bookmarks with notes, jump to them, and return to your previous position.
 Transfer listening position, narrator, speed, and bookmarks through the clipboard.
 Enjoy the refreshed interface and find the installed version under About.
+Build the offline narrator from pinned source for independent release verification.

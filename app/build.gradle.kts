@@ -1,7 +1,8 @@
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    id("com.android.application") version "9.5.3"
+    id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
 }
 
@@ -19,7 +20,12 @@ val folioScreenshots = providers.gradleProperty("folioScreenshots").map(String::
 val fetchNarrator = tasks.register<Exec>("fetchNarrator") {
     val projectDir = rootProject.layout.projectDirectory
     val script = projectDir.file("scripts/fetch-narrator")
-    inputs.files(script, projectDir.file("LICENSE"), projectDir.file("NOTICE"))
+    inputs.files(
+        script,
+        projectDir.file("LICENSE"),
+        projectDir.file("NOTICE"),
+        projectDir.file("third-party/sherpa-onnx/LICENSE"),
+    )
     outputs.dir(narratorDir)
     commandLine("bash", script.asFile, narratorDir.get().asFile)
 }
@@ -27,6 +33,7 @@ val fetchNarrator = tasks.register<Exec>("fetchNarrator") {
 android {
     namespace = "app.folio.reader"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
+    ndkVersion = providers.gradleProperty("folioNdkVersion").get()
     defaultConfig {
         applicationId = "app.folio.reader"
         minSdk = 28
@@ -76,7 +83,7 @@ android {
     packaging.resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
 }
 
-kotlin { jvmToolchain(17) }
+kotlin { compilerOptions.jvmTarget.set(JvmTarget.JVM_17) }
 tasks.named("preBuild") { dependsOn(fetchNarrator) }
 
 dependencies {
@@ -90,7 +97,7 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.readium.kotlin-toolkit:readium-streamer:3.2.0")
     implementation("org.jsoup:jsoup:1.19.1")
-    implementation(files(narratorDir.map { it.file("sherpa-onnx-1.13.8.aar") }).builtBy(fetchNarrator))
+    implementation(project(":sherpa"))
     if (folioScreenshots.get()) {
         // AndroidX Test's bitmap capture needs 1.2.0; AGP aligns it with the app runtime.
         debugRuntimeOnly("androidx.concurrent:concurrent-futures-ktx:1.2.0")
