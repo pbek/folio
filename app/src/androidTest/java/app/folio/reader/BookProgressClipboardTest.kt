@@ -113,7 +113,7 @@ class BookProgressClipboardTest {
             compose.onNodeWithContentDescription("Previous chapter").performScrollTo().performClick()
             compose.waitUntil(timeoutMillis = 5_000) { storage.position(sampleBook) == BookPosition() }
             compose.onNodeWithText("Add bookmark").performScrollTo().performClick()
-            compose.onNodeWithText("Chapter 1: ${sampleBook.chapters[0].title} · ≈ word 1").assertExists()
+            compose.onNodeWithText("Chapter 1 · ≈ word 1").assertExists()
             val note = "Start of chapter ${UUID.randomUUID()}"
             compose.onNodeWithText("Note (optional)").performTextInput(note)
             compose.onNodeWithText("Save bookmark").performClick()
