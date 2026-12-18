@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+[[ $# -gt 0 ]] || { echo 'Usage: with-android-signing <command> [args...]' >&2; exit 1; }
+
+unset_vault=(env -u BW_SESSION -u VAULTWARDEN_SIGNING_ITEM -u VAULTWARDEN_KEYSTORE_ATTACHMENT
+  -u VAULTWARDEN_SIGNING_ENV_ATTACHMENT)
+
+if [[ -n "${FOLIO_KEYSTORE_PATH:-}" ]]; then
+  : "${FOLIO_KEY_PASSWORD:?Set FOLIO_KEY_PASSWORD for release signing}"
+  exec "${unset_vault[@]}" "$@"
+fi
+
+if [[ -z "${BW_SESSION:-}" ]]; then
+  vault_status="$(bw status | jq -er '.status')"
+  if [[ "$vault_status" == unauthenticated ]]; then
+    printf 'Log in to Vaultwarden with: bw login\n' >&2
+    exit 1
+  fi
+  BW_SESSION="$(bw unlock --raw)"
+  export BW_SESSION
+fi
+
+signing_item="${VAULTWARDEN_SIGNING_ITEM:-Folio release signing}"
+keystore_attachment="${VAULTWARDEN_KEYSTORE_ATTACHMENT:-folio-release.p12}"
+environment_attachment="${VAULTWARDEN_SIGNING_ENV_ATTACHMENT:-folio-release.env}"
+item_id="$(bw get item -- "$signing_item" | jq -er '.id')"
+
+temporary_directory="$(mktemp -d)"
+trap 'rm -rf -- "$temporary_directory"' EXIT
+keystore_path="$temporary_directory/folio-release.p12"
+environment_path="$temporary_directory/folio-release.env"
+
+bw get attachment --itemid "$item_id" --output "$keystore_path" -- "$keystore_attachment" >/dev/null
+bw get attachment --itemid "$item_id" --output "$environment_path" -- "$environment_attachment" >/dev/null
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+secretspec run --file "$root/secretspec.toml" --reason 'Build signed Folio release' \
+  --profile release --provider "dotenv://$environment_path" \
+  -- "${unset_vault[@]}" "FOLIO_KEYSTORE_PATH=$keystore_path" "$@"

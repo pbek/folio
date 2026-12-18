@@ -7,7 +7,7 @@ temporary="$(mktemp -d)"
 trap 'rm -rf "$temporary"' EXIT
 mkdir -p "$temporary/bin" "$temporary/project/scripts"
 cp "$root/Justfile" "$temporary/project/Justfile"
-cp "$root/scripts/with-android-device" "$temporary/project/scripts/with-android-device"
+cp "$root/scripts/with-android-device" "$root/scripts/with-android-signing" "$temporary/project/scripts/"
 export PATH="$temporary/bin:$PATH"
 export DEVICE_FIXTURE="$temporary/devices" COMMAND_LOG="$temporary/commands"
 unset ANDROID_SERIAL
@@ -85,6 +85,31 @@ for recipe in deploy-dev run; do
     exit 1
   fi
 done
+
+: > "$COMMAND_LOG"
+if (
+  cd "$temporary/project"
+  export ANDROID_SERIAL=emulator-5554 FOLIO_KEYSTORE_PATH="$temporary/release.p12"
+  env -u FOLIO_KEY_PASSWORD just deploy-release
+) > "$temporary/output" 2>&1; then
+  echo 'Expected release deployment with a keystore path but no password to fail' >&2
+  exit 1
+fi
+grep -Fq 'Set FOLIO_KEY_PASSWORD' "$temporary/output"
+if grep -Eq ':(gradle |adb (install |shell am start ))' "$COMMAND_LOG"; then
+  echo 'Release deployment continued without a keystore password' >&2
+  exit 1
+fi
+
+: > "$COMMAND_LOG"
+(
+  cd "$temporary/project"
+  FOLIO_KEYSTORE_PATH="$temporary/release.p12" FOLIO_KEY_PASSWORD=test \
+    ANDROID_SERIAL=emulator-5554 ADB_FAIL=1 just deploy-release
+)
+assert_log 'emulator-5554:gradle --no-configuration-cache assembleRelease'
+assert_log 'emulator-5554:adb install -r app/build/outputs/apk/release/app-release.apk'
+assert_log 'emulator-5554:adb shell am start -n app.folio.reader/.MainActivity'
 
 for failure in INSTALL_FAILED_UPDATE_INCOMPATIBLE INSTALL_FAILED_INSUFFICIENT_STORAGE; do
   : > "$COMMAND_LOG"

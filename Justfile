@@ -34,6 +34,16 @@ _deploy-dev: build-dev _wait-for-android
     fi
     adb shell am start -n app.folio.reader.dev/app.folio.reader.MainActivity
 
+# Build, install, and launch the signed release on the selected device.
+deploy-release:
+    @./scripts/with-android-device {{ just_executable() }} _deploy-release
+
+[private]
+_deploy-release: _wait-for-android
+    ./scripts/with-android-signing ./gradlew --no-configuration-cache assembleRelease
+    adb install -r app/build/outputs/apk/release/app-release.apk
+    adb shell am start -n app.folio.reader/.MainActivity
+
 # Uninstall Folio Dev and delete its local data from the selected device.
 uninstall-dev:
     @./scripts/with-android-device {{ just_executable() }} _uninstall-dev

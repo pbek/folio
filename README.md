@@ -68,6 +68,21 @@ unique USB target, and honors `ANDROID_SERIAL`. For the API 36 emulator, run
 `just start-emulator` in a separate shell, then use its serial, for example
 `ANDROID_SERIAL=emulator-5554 just deploy-dev`.
 
+To build, install, and open the signed release with the same device selector,
+run `just deploy-release`. Like QOwnNotes Android, it retrieves signing
+attachments from Vaultwarden via the Bitwarden CLI and SecretSpec.
+
+Configure `bw` for your Vaultwarden server (`bw config server <url>`) and log
+in with `bw login`. Create a vault item named `Folio release signing` with
+`folio-release.p12` (the release keystore with alias `folio-continuous`) and
+`folio-release.env` (a dotenv file containing `FOLIO_KEY_PASSWORD=...`).
+Override the item name or UUID with `VAULTWARDEN_SIGNING_ITEM`, or the attachment
+names with `VAULTWARDEN_KEYSTORE_ATTACHMENT` and
+`VAULTWARDEN_SIGNING_ENV_ATTACHMENT`. The recipe prompts to unlock the vault
+unless `BW_SESSION` is already set, and removes the downloaded files when the
+build finishes. To use a local keystore instead, export `FOLIO_KEYSTORE_PATH`
+(an absolute path) and `FOLIO_KEY_PASSWORD`.
+
 If Folio Dev was installed with a different signing key (for example, from
 another build machine), Android requires a build signed with the original key
 to keep the app's data. Otherwise, run `just uninstall-dev` on the same device
