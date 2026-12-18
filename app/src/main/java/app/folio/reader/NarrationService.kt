@@ -438,6 +438,11 @@ class NarrationService : MediaSessionService() {
         if (current.id == id) loadProgress(current)
     }
 
+    internal fun reloadSpeed(id: String) {
+        val current = book?.takeIf { it.id == id } ?: return
+        player.setPlaybackSpeed(storage.speed(current))
+    }
+
     private fun loadProgress(current: Book) {
         val selectedVoice = storage.availableVoice(current)
         val position = storage.position(current).let {

@@ -3,15 +3,19 @@ package app.folio.reader
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -27,27 +31,49 @@ class BookProgressClipboardTest {
         storage.select(sampleBook)
         val voice = kokoroVoices.first()
         val progress = BookProgress(BookPosition(passage = 1, offsetMs = 1234), voice, voice, 1.25f)
+        val saved = storage.bookmarks(sampleBook)
+        val bookmark = BookBookmark(BookPosition(chapter = 1, offsetMs = 2345), voice.id, 2, "Favorite ${UUID.randomUUID()}")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitFor(sampleBook.title)
             compose.onNodeWithText("Library").performClick()
             waitFor("Selected")
-            scenario.onActivity {
-                val clipboard = it.getSystemService(ClipboardManager::class.java)
-                val json = progress.toJson(sampleBook)
-                clipboard.setPrimaryClip(ClipData.newPlainText("Folio book progress", json))
-                assertEquals(json, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+            fun copyToClipboard(value: BookProgress) {
+                scenario.onActivity {
+                    val clipboard = it.getSystemService(ClipboardManager::class.java)
+                    val json = value.toJson(sampleBook)
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Folio book progress", json))
+                    assertEquals(json, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+                }
             }
             fun openOptions() = compose.onNodeWithContentDescription("Book options for ${sampleBook.title}").performClick()
-            openOptions()
-            compose.onNodeWithText("Paste progress from clipboard").performSemanticsAction(SemanticsActions.OnClick)
-            waitFor("Replace book progress?")
-            compose.onNodeWithText("Replace progress").performClick()
-            waitFor("Book progress restored.")
+            fun paste() {
+                openOptions()
+                compose.onNodeWithText("Paste progress from clipboard").performSemanticsAction(SemanticsActions.OnClick)
+                waitFor("Import book progress")
+            }
+            copyToClipboard(progress.copy(bookmarks = listOf(bookmark)))
+            paste()
+            compose.onNodeWithText("Bookmarks").assertIsOff()
+            compose.onNodeWithText("Import").performClick()
+            waitFor("Book data imported.")
             assertEquals(progress.position, storage.position(sampleBook))
             assertEquals(progress.voice, storage.voice(sampleBook))
             assertEquals(progress.speed, storage.speed(sampleBook), 0f)
             assertEquals(progress.position.passage, ListeningRoom.playback.value.passage)
             assertFalse(ListeningRoom.playback.value.playRequested)
+            assertEquals(saved, storage.bookmarks(sampleBook))
+
+            copyToClipboard(BookProgress(BookPosition(), heartVoice, heartVoice, 1.75f, listOf(bookmark, bookmark)))
+            paste()
+            for (option in listOf("Listening position", "Narrator", "Playback speed", "Bookmarks")) {
+                compose.onNodeWithText(option).performScrollTo().performClick()
+            }
+            compose.onNodeWithText("Import").performClick()
+            compose.waitForIdle()
+            assertEquals(progress.position, storage.position(sampleBook))
+            assertEquals(progress.voice, storage.voice(sampleBook))
+            assertEquals(progress.speed, storage.speed(sampleBook), 0f)
+            assertEquals(saved + bookmark, storage.bookmarks(sampleBook))
 
             scenario.onActivity { it.getSystemService(ClipboardManager::class.java).clearPrimaryClip() }
             openOptions()
@@ -55,8 +81,23 @@ class BookProgressClipboardTest {
             waitFor("Copied book progress.")
             scenario.onActivity {
                 val text = it.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text
-                assertEquals(progress, BookProgress.fromJson(text, sampleBook))
+                assertEquals(progress.copy(bookmarks = saved + bookmark), BookProgress.fromJson(text, sampleBook))
             }
+
+            compose.onNodeWithText("Back").performClick()
+            compose.onNodeWithText("Bookmarks").performScrollTo().performClick()
+            compose.onNodeWithText(bookmark.note).performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { storage.position(sampleBook) == bookmark.position }
+            assertFalse(ListeningRoom.playback.value.playRequested)
+
+            compose.onNodeWithContentDescription("Previous chapter").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { storage.position(sampleBook) == BookPosition() }
+            compose.onNodeWithText("Add bookmark").performScrollTo().performClick()
+            compose.onNodeWithText("Chapter 1: ${sampleBook.chapters[0].title} · ≈ word 1").assertExists()
+            val note = "Start of chapter ${UUID.randomUUID()}"
+            compose.onNodeWithText("Note (optional)").performTextInput(note)
+            compose.onNodeWithText("Save bookmark").performClick()
+            assertEquals(BookBookmark(BookPosition(), voice.id, 1, note), storage.bookmarks(sampleBook).last())
         }
     }
 

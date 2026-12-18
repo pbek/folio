@@ -18,8 +18,14 @@ class BookProgressTest {
     private val voice = kokoroVoices.first()
     private val progress = BookProgress(BookPosition(1, 2, 7654, finished = true), voice, heartVoice, 1.15f)
 
-    @Test fun roundTripsPositionAndBothVoiceIds() {
-        assertEquals(progress, BookProgress.fromJson(progress.toJson(book), book))
+    @Test fun roundTripsPositionBothVoiceIdsAndBookmarks() {
+        val withBookmarks = progress.copy(bookmarks = listOf(BookBookmark(BookPosition(1, 0, 123), voice.id, 1, "Favorite")))
+        assertEquals(withBookmarks, BookProgress.fromJson(withBookmarks.toJson(book), book))
+    }
+
+    @Test fun readsVersionOneWithoutBookmarks() {
+        val legacy = JSONObject(progress.toJson(book)).put("version", 1).apply { remove("bookmarks") }
+        assertEquals(progress, BookProgress.fromJson(legacy.toString(), book))
     }
 
     @Test fun rejectsAnotherBook() {
@@ -35,8 +41,8 @@ class BookProgressTest {
         val offset = JSONObject(json).apply { getJSONObject("position").put("offsetMs", 1.5) }
         val earlyFinish = JSONObject(json).apply { getJSONObject("position").put("passage", 1) }
         val invalid = listOf("not JSON", "$json {}", chapter, passage, offset, earlyFinish,
-            JSONObject(json).put("version", 2), JSONObject(json).put("speed", 0.1),
-            JSONObject(json).put("voiceId", "unknown"))
+            JSONObject(json).put("version", 3), JSONObject(json).put("speed", 0.1),
+            JSONObject(json).put("voiceId", "unknown"), JSONObject(json).put("bookmarks", "invalid"))
         for (value in invalid) {
             assertThrows(IllegalArgumentException::class.java) { BookProgress.fromJson(value.toString(), book) }
         }

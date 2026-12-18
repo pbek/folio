@@ -5,10 +5,13 @@ import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -48,7 +52,7 @@ internal fun LibraryScreen(
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
     val snackbar = remember { SnackbarHostState() }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    val busy = opening != null || clearing || transferring || pasteEntry != null
+    val busy = opening != null || clearing || transferring || pasteEntry != null || pendingImport != null
     fun transferProgress(entry: LibraryBook, paste: Boolean) {
         transferring = true
         scope.launch {
@@ -100,26 +104,46 @@ internal fun LibraryScreen(
     val colors = MaterialTheme.colorScheme
     pendingImport?.let { (book, progress) ->
         val position = progress.position
+        var options by remember(book.id, progress) { mutableStateOf(ProgressImportOptions()) }
         AlertDialog(
             onDismissRequest = { pendingImport = null },
-            title = { Text("Replace book progress?") },
+            title = { Text("Import book progress") },
             text = {
-                Text("Replace the saved progress for ${book.title} with chapter ${position.chapter + 1}, " +
-                    "passage ${position.passage + 1}${if (position.finished) " (finished)" else ""}, " +
-                    "${progress.voice.name} at ${progress.speed}×." +
-                    (if (book.id == selected) " Playback will pause." else ""))
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Choose what to import for ${book.title}.")
+                    ImportOption("Listening position", "Chapter ${position.chapter + 1}, passage ${position.passage + 1}" +
+                        if (position.finished) " (finished)" else "", options.position) {
+                        options = options.copy(position = it)
+                    }
+                    ImportOption("Narrator", progress.voice.name, options.voice) {
+                        options = options.copy(voice = it)
+                    }
+                    ImportOption("Playback speed", "${progress.speed}×", options.speed) {
+                        options = options.copy(speed = it)
+                    }
+                    val count = progress.bookmarks.size
+                    ImportOption("Bookmarks", if (count == 0) "None in this export" else "$count to merge with saved bookmarks",
+                        options.bookmarks, enabled = count > 0) {
+                        options = options.copy(bookmarks = it)
+                    }
+                    if (book.id == selected && (options.position || options.voice)) {
+                        Text("Playback will pause.", modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = options.position || options.voice || options.speed || options.bookmarks, onClick = {
                     pendingImport = null
-                    val needsDownload = books.importProgress(book, progress)
-                    entries = entries?.map { if (it.id == book.id) it.copy(position = books.position(book)) else it }
+                    val needsDownload = books.importProgress(book, progress, options)
+                    if (options.position || options.voice) {
+                        entries = entries?.map { if (it.id == book.id) it.copy(position = books.position(book)) else it }
+                    }
                     scope.launch {
                         snackbar.showSnackbar(if (needsDownload) {
-                            "Progress restored. Download ${progress.voice.model} to use ${progress.voice.name}."
-                        } else "Book progress restored.")
+                            "Book data imported. Download ${progress.voice.model} to use ${progress.voice.name}."
+                        } else "Book data imported.")
                     }
-                }) { Text("Replace progress") }
+                }) { Text("Import") }
             },
             dismissButton = { TextButton({ pendingImport = null }) { Text("Cancel") } },
         )
@@ -273,6 +297,27 @@ internal fun LibraryScreen(
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+}
+
+@Composable
+private fun ImportOption(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .heightIn(min = 48.dp).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(detail, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

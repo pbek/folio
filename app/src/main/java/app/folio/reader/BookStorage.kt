@@ -164,23 +164,43 @@ internal class BookStorage(private val context: Context) {
     fun exportProgress(book: Book): String {
         ListeningRoom.service?.savePosition(book.id)
         val positionVoice = voice(book)
-        return BookProgress(position(book), requestedVoice(book) ?: positionVoice, positionVoice, speed(book)).toJson(book)
+        return BookProgress(position(book), requestedVoice(book) ?: positionVoice, positionVoice, speed(book),
+            bookmarks(book)).toJson(book)
     }
 
-    /** Apply settings together and report whether the selected narrator needs a download. */
-    fun importProgress(book: Book, progress: BookProgress): Boolean {
-        val needsDownload = progress.voice.downloadable && !ModelDownloads.isInstalled(context)
-        val voice = if (needsDownload) {
-            progress.positionVoice.takeUnless { it.downloadable } ?: heartVoice
-        } else progress.voice
-        val position = if (voice == progress.positionVoice) progress.position else progress.position.copy(offsetMs = 0)
-        prefs.edit()
-            .putString("position:${book.id}", position.serialized())
-            .putString("voice:${book.id}", voice.id)
-            .putString("requestedVoice:${book.id}", progress.voice.id)
-            .putFloat("speed:${book.id}", progress.speed)
-            .apply()
-        ListeningRoom.service?.reloadProgress(book.id)
+    /** Apply the selected fields together and report whether the imported narrator needs a download. */
+    fun importProgress(book: Book, progress: BookProgress, options: ProgressImportOptions): Boolean {
+        val service = ListeningRoom.service
+        val reloadPosition = options.position || options.voice
+        if (options.voice && !options.position) service?.savePosition(book.id)
+        val needsDownload = options.voice && progress.voice.downloadable && !ModelDownloads.isInstalled(context)
+        val edit = prefs.edit()
+        if (reloadPosition) {
+            val position = if (options.position) progress.position else position(book)
+            val positionVoice = if (options.position) progress.positionVoice else voice(book)
+            val narrator = when {
+                !options.voice -> voice(book)
+                !needsDownload -> progress.voice
+                !positionVoice.downloadable -> positionVoice
+                else -> heartVoice
+            }
+            val adjusted = if (narrator == positionVoice) position else position.copy(offsetMs = 0)
+            edit.putString("position:${book.id}", adjusted.serialized())
+            if (options.voice) {
+                edit.putString("voice:${book.id}", narrator.id)
+                    .putString("requestedVoice:${book.id}", progress.voice.id)
+            }
+        }
+        if (options.speed) edit.putFloat("speed:${book.id}", progress.speed)
+        if (options.bookmarks) {
+            val saved = bookmarks(book)
+            val seen = saved.toHashSet()
+            val merged = saved + progress.bookmarks.filter { seen.add(it) }
+            edit.putString("bookmarks:${book.id}", BookBookmark.encode(merged).toString())
+        }
+        edit.apply()
+        if (reloadPosition) service?.reloadProgress(book.id)
+        else if (options.speed) service?.reloadSpeed(book.id)
         return needsDownload
     }
 
