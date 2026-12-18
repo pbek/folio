@@ -172,3 +172,6 @@ from the `release` branch, and F-Droid submission and verification.
 
 Model and runtime: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M),
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
+
+Folio is licensed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE) for the
+licenses and source links of the narration components.

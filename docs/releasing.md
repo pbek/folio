@@ -51,16 +51,30 @@ locally; it does not establish reproducibility on F-Droid's builder.
 
 Before submitting, resolve these Folio-specific requirements:
 
-- Add an explicit F-Droid-compatible license for Folio. Review the
-  redistribution terms and source availability of the bundled Kokoro model,
-  voices, and eSpeak data, and the acceptability of the optional
-  OpenRAIL-M-licensed Supertonic download.
+- Folio is GPL-3.0-only. [NOTICE](../NOTICE) records the bundled Kokoro,
+  voice, lexicon, and eSpeak sources and licenses, including the comparison
+  with a source rebuild of the shipped eSpeak data. Confirm whether F-Droid
+  accepts the bundled data and the optional OpenRAIL-M-licensed Supertonic
+  download.
 - Make the stable reference APK buildable with an F-Droid-accepted, pinned
   source build of sherpa-onnx and its native dependencies. The current
   `scripts/fetch-narrator` fetches a prebuilt upstream AAR and model archive as
   part of Gradle. Arrange for the build recipe to prepare approved assets before
   Gradle runs, and verify that the independent build produces the same APK.
   Confirm toolchain availability and APK size with F-Droid.
+
+The local native build trial used sherpa-onnx
+[`11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf`](https://github.com/k2-fsa/sherpa-onnx/tree/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf),
+NDK `28.2.13676358` (r28c), and Maven Central's
+`com.microsoft.onnxruntime:onnxruntime-android:1.28.0`. The JNI library built
+for `arm64-v8a` and `x86_64` in F-Droid's Debian build image with TTS and JNI
+enabled and the unused C API disabled. Independent builds produced identical
+JNI libraries and AARs. With that AAR, a local `fdroid build --test` on JDK 21
+passed the APK scanner and reproduced a Gradle-signed reference APK made
+with a temporary key. The test APK also narrated the sample book on the
+x86-64 emulator with Wi-Fi and mobile data disabled. These native inputs
+differ from the published 2026.12.0 APK and need a new signed reference
+release.
 
 Then submit `metadata/app.folio.reader.yml` to
 [fdroiddata](https://gitlab.com/fdroid/fdroiddata). The recipe should use the

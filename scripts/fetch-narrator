@@ -2,6 +2,7 @@
 set -euo pipefail
 
 destination="$1"
+project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$destination"
 work="$(mktemp -d "$destination/.fetch.XXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
@@ -22,4 +23,6 @@ mkdir -p "$destination/assets/kokoro"
 for item in LICENSE model.onnx voices.bin tokens.txt lexicon-us-en.txt espeak-ng-data; do
   cp -R "$work/$model/$item" "$destination/assets/kokoro/"
 done
+mkdir -p "$destination/assets/licenses"
+cp "$project_dir/LICENSE" "$project_dir/NOTICE" "$destination/assets/licenses/"
 mv "$work/$aar" "$destination/"

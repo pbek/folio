@@ -17,8 +17,9 @@ val folioVersionName = providers.gradleProperty("folioVersionName").orElse(relea
 val releaseKeystorePath = providers.environmentVariable("FOLIO_KEYSTORE_PATH").orNull
 val folioScreenshots = providers.gradleProperty("folioScreenshots").map(String::toBoolean).orElse(false)
 val fetchNarrator = tasks.register<Exec>("fetchNarrator") {
-    val script = rootProject.layout.projectDirectory.file("scripts/fetch-narrator")
-    inputs.file(script)
+    val projectDir = rootProject.layout.projectDirectory
+    val script = projectDir.file("scripts/fetch-narrator")
+    inputs.files(script, projectDir.file("LICENSE"), projectDir.file("NOTICE"))
     outputs.dir(narratorDir)
     commandLine("bash", script.asFile, narratorDir.get().asFile)
 }

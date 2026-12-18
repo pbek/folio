@@ -1,0 +1,53 @@
+Folio
+Copyright (C) 2026 Patrizio Bekerle
+
+Folio is licensed under the GNU General Public License, version 3 only
+(GPL-3.0-only). See LICENSE. The components below retain their own licenses.
+Folio source and build instructions: https://github.com/pbek/folio
+
+Bundled narration components
+
+Kokoro-82M v1.0 (FP32 weights and voice embeddings), by hexgrad, is
+licensed under Apache-2.0. The upstream model card includes attribution
+for the CC BY audio used in training:
+https://huggingface.co/hexgrad/Kokoro-82M
+All 54 embeddings in the bundled voice table match the original voice
+files at this revision:
+https://huggingface.co/hexgrad/Kokoro-82M/tree/f3ff3571791e39611d31c381e3a41a3af07b4987/voices
+
+The bundled English pronunciation lexicon is generated from Misaki's
+US English dictionaries, licensed under Apache-2.0. The sherpa-onnx
+generator reproduces Folio's copy from this Misaki revision:
+https://github.com/hexgrad/misaki/tree/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data
+
+sherpa-onnx is licensed under Apache-2.0. Its export scripts generate the
+ONNX model, token table, voice table, and English lexicon used by Folio:
+https://github.com/k2-fsa/sherpa-onnx/tree/v1.13.8/scripts/kokoro/v1.0
+Folio uses sherpa-onnx's published Kokoro archive, pinned by SHA-256 in
+scripts/fetch-narrator. The model, voices, token table, and lexicon match
+this upstream export byte-for-byte:
+https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0/tree/f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b
+The archive's Apache-2.0 license is included as assets/kokoro/LICENSE.
+Folio's bundled voice previews are generated locally with
+scripts/render-voice-previews.
+
+The archive also includes compiled eSpeak NG pronunciation data.
+eSpeak NG is licensed under GPL-3.0-or-later:
+https://github.com/espeak-ng/espeak-ng
+The sherpa-onnx model export workflow obtains this data separately from
+https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2
+That archive does not record a source revision. The pronunciation sources
+in the following revision match those in sherpa-onnx's November 2023 build
+configuration:
+https://github.com/csukuangfj/espeak-ng/tree/8593723f10cfd9befd50de447f14bf0a9d2a14a4
+https://github.com/k2-fsa/sherpa-onnx/blob/db41778e995277c6aee898ac75ff90fd05a6e837/cmake/espeak-ng-for-piper.cmake
+Rebuilding the data from that configuration on Ubuntu 22.04 matched
+343 of 355 files byte-for-byte, including the English dictionary. The
+other 12 dictionaries have the same bytes in a different order.
+
+The eSpeak NG implementation linked by sherpa-onnx v1.13.8 comes from:
+https://github.com/csukuangfj/espeak-ng/tree/ed530aa113046142eb5115cf2fc9157854d0ffe1
+
+Supertonic 3 is not bundled. The optional download is licensed separately
+under the Supertonic 3 OpenRAIL-M license:
+https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE
