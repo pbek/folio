@@ -48,6 +48,11 @@ other 12 dictionaries have the same bytes in a different order.
 The eSpeak NG implementation linked by sherpa-onnx v1.13.8 comes from:
 https://github.com/csukuangfj/espeak-ng/tree/ed530aa113046142eb5115cf2fc9157854d0ffe1
 
+sherpa-onnx links to ONNX Runtime Android 1.28.0 from Maven Central. ONNX
+Runtime is MIT-licensed. Its license and third-party notices are included
+under assets/licenses:
+https://github.com/microsoft/onnxruntime/tree/v1.28.0
+
 Supertonic 3 is not bundled. The optional download is licensed separately
 under the Supertonic 3 OpenRAIL-M license:
 https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE

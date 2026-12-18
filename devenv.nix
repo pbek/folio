@@ -2,7 +2,7 @@
 {
   languages.java = {
     enable = true;
-    jdk.package = pkgs.jdk17;
+    jdk.package = pkgs.jdk21;
   };
   android = {
     enable = true;
@@ -14,17 +14,23 @@
     systemImageTypes = [ "google_apis" ];
     googleAPIs.enable = true;
     googleTVAddOns.enable = false;
-    ndk.enable = false;
+    ndk = {
+      enable = true;
+      version = [ "28.2.13676358" ];
+    };
     sources.enable = true;
   };
   packages = [
     pkgs.apksigcopier
     pkgs.bitwarden-cli
+    pkgs.cmake
     pkgs.curl
     pkgs.gradle
     pkgs.jq
     pkgs.just
+    pkgs.ninja
     pkgs.secretspec
+    pkgs.unzip
     pkgs.util-linux
   ];
   enterShell = ''

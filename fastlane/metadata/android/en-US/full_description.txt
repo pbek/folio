@@ -2,8 +2,8 @@ Folio reads DRM-free EPUBs aloud with on-device narration. Import books from And
 
 Choose from 28 built-in English voices, adjust the narration speed per book, or follow the highlighted passage as you listen. Playback continues in the background and can be controlled from Android media controls or the home-screen widget.
 
-Folio remembers your reading position and saves generated audio for offline replay. The built-in narrator works without an internet connection.
+Folio remembers your reading position and saves generated audio for offline replay. Kokoro is bundled so narration works offline from first launch. The model and its voice and pronunciation data account for most of the roughly 450 MB download.
 
 See how much listening time is left in the current chapter or the whole book. Star your favorite narrators, save bookmarks with notes, and transfer your listening progress to another Folio installation through the clipboard.
 
-No Calibre-Web server is configured by default. If you add one, Folio connects to it to browse the catalog and download books. Previewing an optional Supertonic voice streams samples from the sherpa-onnx project on GitHub Pages; choosing to install the voice pack downloads it from GitHub. Once installed, it narrates books offline.
+No Calibre-Web server is configured by default. If you add one, Folio connects to it to browse the catalog and download books. Previewing an optional Supertonic voice streams samples from the sherpa-onnx project on GitHub Pages; choosing to install the voice pack downloads it from GitHub. Supertonic is subject to the Supertonic 3 OpenRAIL-M license and its use restrictions. Once installed, it narrates books offline.

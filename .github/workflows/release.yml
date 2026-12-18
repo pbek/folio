@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     branches: [release]
+  pull_request:
+    branches: [main]
 
 defaults:
   run:
@@ -14,8 +16,12 @@ concurrency:
 
 jobs:
   publish:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.head_ref, 'release-'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     permissions:
       contents: write
     env:
@@ -24,6 +30,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          submodules: true
       - name: Validate release version and prepare notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,7 +80,8 @@ jobs:
         run: nix profile add nixpkgs#devenv
       - uses: gradle/actions/setup-gradle@v6.5.0
       - name: Check and build unsigned APK
-        run: devenv shell -- just check-release
+        # Use the Maven AAPT2 selected by AGP, as on the F-Droid builder.
+        run: devenv shell -- env -u GRADLE_OPTS just check-fdroid-metadata check-release
       - name: Sign and verify F-Droid reference APK
         env:
           FOLIO_KEYSTORE_BASE64: ${{ secrets.FOLIO_KEYSTORE_BASE64 }}
@@ -89,7 +97,8 @@ jobs:
 
           apk_dir=app/build/outputs/apk/release
           cp "$apk_dir/app-release-unsigned.apk" "$RUNNER_TEMP/folio-unsigned.apk"
-          FOLIO_KEYSTORE_PATH="$keystore" devenv shell -- ./gradlew --no-configuration-cache assembleRelease
+          FOLIO_KEYSTORE_PATH="$keystore" devenv shell -- env -u GRADLE_OPTS \
+            ./gradlew --no-configuration-cache assembleRelease
           unset FOLIO_KEY_PASSWORD
 
           # ANDROID_HOME is set inside the devenv shell.
@@ -101,7 +110,15 @@ jobs:
           mkdir -p release-files
           cp "$apk_dir/app-release.apk" "release-files/$RELEASE_APK"
           (cd release-files && sha256sum "$RELEASE_APK" > SHA256SUMS)
+      - name: Upload signed release candidate
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Folio-release-candidate
+          path: release-files/
+          compression-level: 0
       - name: Publish stable GitHub release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

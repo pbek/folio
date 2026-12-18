@@ -9,15 +9,19 @@ trap 'rm -rf -- "$work"' EXIT
 upstream=https://github.com/k2-fsa/sherpa-onnx/releases/download
 
 fetch() {
-  local release="$1" name="$2" digest="$3"
-  curl --fail --silent --show-error --location --retry 2 "$upstream/$release/$name" -o "$work/$name"
+  local url="$1" name="$2" digest="$3"
+  curl --fail --silent --show-error --location --retry 2 "$url" -o "$work/$name"
   printf '%s  %s\n' "$digest" "$work/$name" | sha256sum --check --status
 }
 
-aar=sherpa-onnx-1.13.8.aar
 model=kokoro-multi-lang-v1_0
-fetch v1.13.8 "$aar" 633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96
-fetch tts-models "$model.tar.bz2" 60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4
+fetch "$upstream/tts-models/$model.tar.bz2" "$model.tar.bz2" \
+  60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4
+onnx_source=https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.0
+fetch "$onnx_source/LICENSE" onnxruntime-LICENSE \
+  2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c
+fetch "$onnx_source/ThirdPartyNotices.txt" onnxruntime-ThirdPartyNotices.txt \
+  0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2
 tar -xjf "$work/$model.tar.bz2" -C "$work"
 mkdir -p "$destination/assets/kokoro"
 for item in LICENSE model.onnx voices.bin tokens.txt lexicon-us-en.txt espeak-ng-data; do
@@ -25,4 +29,5 @@ for item in LICENSE model.onnx voices.bin tokens.txt lexicon-us-en.txt espeak-ng
 done
 mkdir -p "$destination/assets/licenses"
 cp "$project_dir/LICENSE" "$project_dir/NOTICE" "$destination/assets/licenses/"
-mv "$work/$aar" "$destination/"
+cp "$project_dir/third-party/sherpa-onnx/LICENSE" "$destination/assets/licenses/sherpa-onnx-LICENSE"
+cp "$work/onnxruntime-LICENSE" "$work/onnxruntime-ThirdPartyNotices.txt" "$destination/assets/licenses/"

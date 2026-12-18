@@ -56,6 +56,7 @@ own library and bookmarks.
 ## Build and run
 
 ```sh
+git submodule update --init
 direnv allow             # or enter the environment with: devenv shell
 just build-dev
 adb devices -l
@@ -88,8 +89,8 @@ another build machine), Android requires a build signed with the original key
 to keep the app's data. Otherwise, run `just uninstall-dev` on the same device
 and then retry `just deploy-dev`. Uninstalling deletes Folio Dev's local data.
 
-The first build fetches and verifies the upstream model and Android library
-(roughly 400 MB combined). The debug APK is
+The first build fetches and verifies the upstream model and builds the pinned
+sherpa-onnx source for Android. The debug APK is
 `app/build/outputs/apk/debug/app-debug.apk`. It includes the narrator and
 native libraries for 64-bit ARM phones and x86-64 emulators; no model download
 or separate TTS app is needed after install. The full-precision model is

@@ -12,6 +12,7 @@
 - Refreshed the player, library, book sources, catalog, reader, voice picker, and dialogs with consistent styling and clearer controls. Voice filters now scroll on narrow screens.
 - Added a one-tap Obtainium setup link for stable releases alongside the existing continuous-build link.
 - Licensed Folio under GPL-3.0-only, bundled license notices, and documented local F-Droid build verification.
+- Build the bundled narration library from pinned source on ARM64 and x86-64 to support independent release verification.
 - Added `just deploy-release` to build, install, and launch a signed APK using Vaultwarden credentials or a local keystore.
 
 ## [2026.12.0]
