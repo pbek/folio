@@ -12,7 +12,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun BookmarkControls(book: Book, books: BookStorage, onJump: () -> Unit = {}) {
+internal fun BookmarkControls(book: Book, books: BookStorage, canReturn: Boolean, onJump: () -> Unit = {}) {
     val context = LocalContext.current
     var draft by remember(book.id) { mutableStateOf<BookBookmark?>(null) }
     var showBookmarks by remember(book.id) { mutableStateOf(false) }
@@ -20,6 +20,15 @@ internal fun BookmarkControls(book: Book, books: BookStorage, onJump: () -> Unit
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.Center) {
         TextButton({ draft = books.captureBookmark(book) }) { Text("Add bookmark") }
         TextButton({ showBookmarks = true }) { Text("Bookmarks") }
+    }
+    if (canReturn) {
+        TextButton(
+            onClick = {
+                ListeningRoom.send(context, "bookmark-return", bookId = book.id)
+                onJump()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Return to original position") }
     }
 
     draft?.let { bookmark ->
@@ -62,7 +71,7 @@ internal fun BookmarkControls(book: Book, books: BookStorage, onJump: () -> Unit
                         itemsIndexed(bookmarks.asReversed()) { index, bookmark ->
                             Column(
                                 Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                    ListeningRoom.jumpToBookmark(context, book.id, bookmarks.lastIndex - index)
+                                    ListeningRoom.send(context, "bookmark", bookmarks.lastIndex - index, book.id)
                                     showBookmarks = false
                                     onJump()
                                 }.padding(vertical = 12.dp),

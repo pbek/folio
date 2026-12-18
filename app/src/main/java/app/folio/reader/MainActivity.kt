@@ -303,7 +303,7 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
     OutlinedButton(read, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Text("Read along")
     }
-    key(book.id) { BookmarkControls(book, books) }
+    key(book.id) { BookmarkControls(book, books, state.canReturnFromBookmark) }
     Spacer(Modifier.height(24.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Chapters", titleStyle(25), modifier = Modifier.weight(1f).semantics { heading() })

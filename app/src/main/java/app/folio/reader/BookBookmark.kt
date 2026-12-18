@@ -50,6 +50,8 @@ internal data class BookBookmark(
     }
 }
 
+internal data class BookmarkReturnPoint(val position: BookPosition, val voiceId: String)
+
 internal fun BookPosition.toJson(): JSONObject = JSONObject()
     .put("chapter", chapter)
     .put("passage", passage)

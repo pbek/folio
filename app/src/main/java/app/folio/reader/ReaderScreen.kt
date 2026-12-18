@@ -88,7 +88,7 @@ internal fun ReaderScreen(book: Book, playback: Playback, books: BookStorage, cl
                     }
                 }
                 HorizontalDivider(color = colors.outline)
-                BookmarkControls(book, books, onJump = { follow = true })
+                BookmarkControls(book, books, playback.canReturnFromBookmark, onJump = { follow = true })
                 Row(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton({ browseChapter = index - 1; follow = false }, enabled = index > 0) { Text("Previous") }

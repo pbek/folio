@@ -2,6 +2,7 @@ package app.folio.reader
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -33,6 +34,7 @@ class BookProgressClipboardTest {
         val progress = BookProgress(BookPosition(passage = 1, offsetMs = 1234), voice, voice, 1.25f)
         val saved = storage.bookmarks(sampleBook)
         val bookmark = BookBookmark(BookPosition(chapter = 1, offsetMs = 2345), voice.id, 2, "Favorite ${UUID.randomUUID()}")
+        val another = BookBookmark(BookPosition(chapter = 1, passage = 1, offsetMs = 3456), voice.id, 10, "Another ${UUID.randomUUID()}")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitFor(sampleBook.title)
             compose.onNodeWithText("Library").performClick()
@@ -90,6 +92,23 @@ class BookProgressClipboardTest {
             compose.waitUntil(timeoutMillis = 5_000) { storage.position(sampleBook) == bookmark.position }
             assertFalse(ListeningRoom.playback.value.playRequested)
 
+            scenario.onActivity { storage.addBookmark(sampleBook, another) }
+            compose.onNodeWithText("Read along").performScrollTo().performClick()
+            compose.onNodeWithText("Bookmarks").performClick()
+            compose.onNodeWithText(another.note).performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { storage.position(sampleBook) == another.position }
+
+            scenario.onActivity { it.stopService(Intent(it, NarrationService::class.java)) }
+            compose.waitUntil(timeoutMillis = 5_000) { ListeningRoom.service == null }
+            compose.onNodeWithText("Return to original position").performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { storage.position(sampleBook) == progress.position }
+            compose.onNodeWithText("Return to original position").assertDoesNotExist()
+            assertFalse(ListeningRoom.playback.value.playRequested)
+            compose.onNodeWithText("Player").performClick()
+
+            compose.onNodeWithText("Bookmarks").performScrollTo().performClick()
+            compose.onNodeWithText(bookmark.note).performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { storage.position(sampleBook) == bookmark.position }
             compose.onNodeWithContentDescription("Previous chapter").performScrollTo().performClick()
             compose.waitUntil(timeoutMillis = 5_000) { storage.position(sampleBook) == BookPosition() }
             compose.onNodeWithText("Add bookmark").performScrollTo().performClick()
@@ -98,6 +117,8 @@ class BookProgressClipboardTest {
             compose.onNodeWithText("Note (optional)").performTextInput(note)
             compose.onNodeWithText("Save bookmark").performClick()
             assertEquals(BookBookmark(BookPosition(), voice.id, 1, note), storage.bookmarks(sampleBook).last())
+            compose.onNodeWithText("Return to original position").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { storage.position(sampleBook) == progress.position }
         }
     }
 

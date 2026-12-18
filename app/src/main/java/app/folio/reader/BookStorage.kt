@@ -123,6 +123,25 @@ internal class BookStorage(private val context: Context) {
         prefs.edit().putString("bookmarks:${book.id}", BookBookmark.encode(bookmarks(book) + bookmark).toString()).apply()
     }
 
+    fun hasBookmarkReturn(book: Book): Boolean = prefs.contains("bookmarkReturn:${book.id}")
+
+    fun bookmarkReturn(book: Book): BookmarkReturnPoint? {
+        val json = prefs.getString("bookmarkReturn:${book.id}", null)?.let(::JSONObject) ?: return null
+        val position = json.bookPosition(book) ?: return null
+        return BookmarkReturnPoint(position, json.getString("voiceId"))
+    }
+
+    fun rememberBookmarkReturn(book: Book, position: BookPosition, voice: NarrationVoice) {
+        if (hasBookmarkReturn(book)) return
+        val point = position.toJson().put("voiceId", voice.id)
+        prefs.edit().putString("bookmarkReturn:${book.id}", point.toString()).apply()
+    }
+
+    fun completeBookmarkReturn(book: Book, position: BookPosition) {
+        prefs.edit().putString("position:${book.id}", position.serialized())
+            .remove("bookmarkReturn:${book.id}").apply()
+    }
+
     fun requestVoice(book: Book, voice: NarrationVoice) {
         prefs.edit().putString("requestedVoice:${book.id}", voice.id).apply()
     }

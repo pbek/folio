@@ -58,6 +58,7 @@ internal data class Playback(
     val voice: NarrationVoice = heartVoice,
     val passageProgress: Float = 0f,
     val error: String? = null,
+    val canReturnFromBookmark: Boolean = false,
 )
 
 internal object ListeningRoom {
@@ -78,14 +79,9 @@ internal object ListeningRoom {
         }
     }
 
-    fun send(context: Context, action: String, argument: Int = 0) {
+    fun send(context: Context, action: String, argument: Int = 0, bookId: String? = null) {
         context.startService(Intent(context, NarrationService::class.java).setAction(action)
-            .putExtra("argument", argument))
-    }
-
-    fun jumpToBookmark(context: Context, bookId: String, index: Int) {
-        context.startService(Intent(context, NarrationService::class.java).setAction("bookmark")
-            .putExtra("bookId", bookId).putExtra("argument", index))
+            .putExtra("argument", argument).putExtra("bookId", bookId))
     }
 }
 
@@ -311,6 +307,7 @@ class NarrationService : MediaSessionService() {
             "open" -> openSelection()
             "chapter" -> selectChapter(intent.getIntExtra("argument", 0))
             "bookmark" -> selectBookmark(intent.getStringExtra("bookId"), intent.getIntExtra("argument", -1))
+            "bookmark-return" -> returnFromBookmark(intent.getStringExtra("bookId"))
             "skip" -> skip(intent.getIntExtra("argument", 0))
             "toggle" -> toggle()
             "speed" -> stepSpeed(intent.getIntExtra("argument", 0))
@@ -494,8 +491,25 @@ class NarrationService : MediaSessionService() {
         openSelection()
         val current = book?.takeIf { it.id == id } ?: return
         val bookmark = storage.bookmarks(current).getOrNull(index) ?: return
+        storage.rememberBookmarkReturn(current, currentPosition(current), voice)
         val offset = bookmark.position.offsetMs.takeIf { bookmark.voiceId == voice.id } ?: 0
         jump(current.timeline.index(bookmark.position), autoplay = player.playWhenReady && !isFinished(), offset = offset)
+    }
+
+    private fun returnFromBookmark(id: String?) {
+        if (ListeningRoom.book.value?.id != id) return
+        openSelection()
+        val current = book?.takeIf { it.id == id } ?: return
+        val point = storage.bookmarkReturn(current) ?: return
+        val position = if (point.voiceId == voice.id) point.position else point.position.copy(offsetMs = 0)
+        val target = current.timeline.index(position)
+        storage.completeBookmarkReturn(current, position)
+        persisted = current.id to position
+        if (position.finished) {
+            startAt(target, position.offsetMs, autoplay = false, finished = true)
+        } else {
+            jump(target, autoplay = player.playWhenReady && !isFinished(), offset = position.offsetMs)
+        }
     }
 
     private fun skip(delta: Int) {
@@ -532,9 +546,9 @@ class NarrationService : MediaSessionService() {
         }
     }
 
-    private fun startAt(index: Int, offset: Long, autoplay: Boolean) {
+    private fun startAt(index: Int, offset: Long, autoplay: Boolean, finished: Boolean = false) {
         cuttingOver = true
-        resetPlayer(index, offset, finished = false)
+        resetPlayer(index, offset, finished)
         if (autoplay) requestPlayback()
         cuttingOver = false
         maintainQueue()
@@ -690,10 +704,13 @@ class NarrationService : MediaSessionService() {
         (book?.timeline?.size == next && player.playbackState == Player.STATE_ENDED &&
             currentIndex() == next - 1)
 
+    private fun currentPosition(current: Book): BookPosition =
+        current.timeline.position(currentIndex()).copy(offsetMs = currentOffset(),
+            finished = isFinished())
+
     private fun save() {
         val current = book ?: return
-        val position = current.timeline.position(currentIndex()).copy(offsetMs = currentOffset(),
-            finished = isFinished())
+        val position = currentPosition(current)
         val entry = current.id to position
         if (entry == persisted) return
         storage.save(current, position)
@@ -722,6 +739,7 @@ class NarrationService : MediaSessionService() {
             voice = voice,
             passageProgress = if (player.duration > 0) (currentOffset().toFloat() / player.duration).coerceIn(0f, 1f) else 0f,
             error = error,
+            canReturnFromBookmark = book?.let(storage::hasBookmarkReturn) == true,
         )
         book?.let { PlaybackWidget.publish(this, it, ListeningRoom.playback.value) }
         if (!restoringWidgetBook) updateNotification()
