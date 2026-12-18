@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - See elapsed, remaining, and total listening time for the current chapter and the whole book, plus a duration for every chapter. Estimates include narration pauses and adjust to playback speed.
+- Star favorite narrators and find them together in the voice picker, across all books and languages.
 - Save listening bookmarks with notes from the player or reader. Edit or delete bookmarks, jump to one, and return to your original listening position.
 - Transfer progress between Folio installations through the clipboard. When importing progress for the same EPUB, choose which items to restore: listening position, narrator, playback speed, or bookmarks. Imported bookmarks merge with existing ones.
 - Refreshed the player, library, book sources, catalog, reader, voice picker, and dialogs with consistent styling and clearer controls. Voice filters now scroll on narrow screens.

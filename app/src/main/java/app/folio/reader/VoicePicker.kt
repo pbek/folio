@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -54,11 +55,16 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
     val bookLanguage = book.language?.substringBefore('-')?.lowercase()?.takeIf { it in languages }
     var language by rememberSaveable { mutableStateOf<String?>(bookLanguage ?: "en") }
     var supertonicOnly by rememberSaveable { mutableStateOf(false) }
-    val voices = remember(language, supertonicOnly) {
+    var favoriteIds by remember(books) { mutableStateOf(books.favoriteVoiceIds()) }
+    var favoritesOnly by rememberSaveable { mutableStateOf(narrationVoices.any { it.id in favoriteIds }) }
+    val favorites = remember(favoriteIds) { narrationVoices.filter { it.id in favoriteIds } }
+    val browseVoices = remember(language, supertonicOnly) {
         narrationVoices.filter {
             (!supertonicOnly || it.downloadable) && (language == null || it.language.substringBefore('-') == language)
         }
     }
+    val browseListState = rememberLazyListState()
+    val favoritesListState = rememberLazyListState()
     var languagesOpen by remember { mutableStateOf(false) }
     var downloadVoice by remember { mutableStateOf<NarrationVoice?>(null) }
     var mobile by rememberSaveable { mutableStateOf(false) }
@@ -222,31 +228,42 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box {
-                        FilterChip(
-                            selected = language != null,
-                            onClick = { languagesOpen = true },
-                            label = { Text(language?.let(::languageName) ?: "All voices") },
-                            trailingIcon = {
-                                FolioGlyph(FolioIcon.Expand, LocalContentColor.current, Modifier.size(15.dp))
-                            },
-                            shape = CircleShape,
-                        )
-                        DropdownMenu(
-                            expanded = languagesOpen, onDismissRequest = { languagesOpen = false },
-                            modifier = Modifier.heightIn(max = 360.dp),
-                            shape = MaterialTheme.shapes.medium,
-                            containerColor = colors.surfaceContainerHigh,
-                        ) {
-                            DropdownMenuItem(text = { Text("All voices") }, onClick = { language = null; languagesOpen = false })
-                            languages.forEach {
-                                DropdownMenuItem(text = { Text(languageName(it)) },
-                                    onClick = { language = it; languagesOpen = false })
+                    FilterChip(
+                        selected = favoritesOnly, onClick = { favoritesOnly = !favoritesOnly },
+                        label = { Text("Favorites") }, shape = CircleShape,
+                        leadingIcon = {
+                            FolioGlyph(if (favoritesOnly) FolioIcon.StarFilled else FolioIcon.Star,
+                                LocalContentColor.current, Modifier.size(16.dp))
+                        },
+                    )
+                    if (!favoritesOnly) {
+                        Box {
+                            FilterChip(
+                                selected = language != null,
+                                onClick = { languagesOpen = true },
+                                label = { Text(language?.let(::languageName) ?: "All voices") },
+                                trailingIcon = {
+                                    FolioGlyph(FolioIcon.Expand, LocalContentColor.current, Modifier.size(15.dp))
+                                },
+                                shape = CircleShape,
+                            )
+                            DropdownMenu(
+                                expanded = languagesOpen, onDismissRequest = { languagesOpen = false },
+                                modifier = Modifier.heightIn(max = 360.dp),
+                                shape = MaterialTheme.shapes.medium,
+                                containerColor = colors.surfaceContainerHigh,
+                            ) {
+                                DropdownMenuItem(text = { Text("All voices") },
+                                    onClick = { language = null; languagesOpen = false })
+                                languages.forEach {
+                                    DropdownMenuItem(text = { Text(languageName(it)) },
+                                        onClick = { language = it; languagesOpen = false })
+                                }
                             }
                         }
+                        FilterChip(selected = supertonicOnly, onClick = { supertonicOnly = !supertonicOnly },
+                            label = { Text("Supertonic 3") }, shape = CircleShape)
                     }
-                    FilterChip(selected = supertonicOnly, onClick = { supertonicOnly = !supertonicOnly },
-                        label = { Text("Supertonic 3") }, shape = CircleShape)
                     FilterChip(selected = previewPassage, onClick = { stopPreview(); previewPassage = !previewPassage },
                         label = { Text("Preview this passage") }, shape = CircleShape)
                 }
@@ -290,11 +307,25 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
                 val passage = chapter.passages[playback.passage.coerceIn(chapter.passages.indices)]
                 LazyColumn(
                     Modifier.weight(1f),
+                    state = if (favoritesOnly) favoritesListState else browseListState,
                     contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(voices, key = { it.id }) { voice ->
+                    if (favoritesOnly && favorites.isEmpty()) item {
+                        FolioCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("No favorite narrators yet", style = MaterialTheme.typography.titleMedium,
+                                    color = colors.onSurface)
+                                Text("Tap the star beside a narrator to save it here.",
+                                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                TextButton(onClick = { favoritesOnly = false }) { Text("Browse voices") }
+                            }
+                        }
+                    }
+                    items(if (favoritesOnly) favorites else browseVoices, key = { it.id }) { voice ->
                         val selected = playback.voice == voice
+                        val favorite = voice.id in favoriteIds
+                        val voiceLanguage = languageName(voice.language)
                         val keep = selected && requested?.takeIf { it != voice } != null
                         val localPassage = passage.takeIf {
                             previewPassage && it.text.isNotBlank() && (!voice.downloadable || installed)
@@ -326,16 +357,29 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
                                     )
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(
-                                        voice.name, style = MaterialTheme.typography.titleMedium,
-                                        color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        "${languageName(voice.language)} · ${voice.model}",
-                                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                voice.name, style = MaterialTheme.typography.titleMedium,
+                                                color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                "$voiceLanguage · ${voice.model}",
+                                                color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        IconToggleButton(
+                                            checked = favorite,
+                                            onCheckedChange = { favoriteIds = books.setVoiceFavorite(voice, it) },
+                                        ) {
+                                            FolioGlyph(
+                                                if (favorite) FolioIcon.StarFilled else FolioIcon.Star,
+                                                if (favorite) colors.primary else colors.onSurfaceVariant,
+                                                Modifier.size(22.dp), label = "Favorite ${voice.name}, $voiceLanguage",
+                                            )
+                                        }
+                                    }
                                     Row(
                                         Modifier.padding(top = 6.dp),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),

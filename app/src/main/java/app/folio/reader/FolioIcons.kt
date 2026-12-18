@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 internal enum class FolioIcon {
     Play, Pause, Previous, Next, SkipBack, SkipForward, Minus, Plus,
     Back, Forward, Expand, Bookmark, BookmarkAdd, Book, Books, File, Server, More, Download, Trash,
-    Edit, Search, Speaker, Stop, Check, Close, Clipboard, Sparkle, Alert, Info, Clock, Mark,
+    Edit, Search, Speaker, Stop, Check, Close, Clipboard, Sparkle, Star, StarFilled, Alert, Info, Clock, Mark,
 }
 
 @Composable
@@ -226,6 +226,19 @@ internal fun DrawScope.drawFolioIcon(icon: FolioIcon, color: Color) {
             curve(15f, 13f, 13f, 15f, 12f, 21f)
             curve(11f, 15f, 9f, 13f, 3f, 12f)
             curve(9f, 11f, 11f, 9f, 12f, 3f)
+            close()
+        }
+        FolioIcon.Star, FolioIcon.StarFilled -> shape(fill = icon == FolioIcon.StarFilled) {
+            move(12f, 3f)
+            edge(14.8f, 8.7f)
+            edge(21.1f, 9.6f)
+            edge(16.6f, 14f)
+            edge(17.7f, 20.3f)
+            edge(12f, 17.3f)
+            edge(6.3f, 20.3f)
+            edge(7.4f, 14f)
+            edge(2.9f, 9.6f)
+            edge(9.2f, 8.7f)
             close()
         }
         FolioIcon.Alert -> {

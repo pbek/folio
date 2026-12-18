@@ -179,6 +179,15 @@ internal class BookStorage(private val context: Context) {
     fun requestedVoice(book: Book): NarrationVoice? =
         narrationVoice(prefs.getString("requestedVoice:${book.id}", null))
 
+    fun favoriteVoiceIds(): Set<String> = prefs.getStringSet("favoriteVoices", emptySet()).orEmpty().toSet()
+
+    fun setVoiceFavorite(voice: NarrationVoice, favorite: Boolean): Set<String> {
+        val ids = favoriteVoiceIds()
+        val updated = if (favorite) ids + voice.id else ids - voice.id
+        prefs.edit().putStringSet("favoriteVoices", updated).apply()
+        return updated
+    }
+
     fun availableVoice(book: Book): NarrationVoice {
         val chosen = requestedVoice(book) ?: voice(book)
         return if (!chosen.downloadable || ModelDownloads.isInstalled(context)) chosen else {
