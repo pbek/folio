@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -12,10 +13,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.net.URI
@@ -41,6 +44,7 @@ internal fun CatalogScreen(
     var downloading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
+    val colors = MaterialTheme.colorScheme
 
     fun visit(target: URI) {
         if (target != location) history = history + target
@@ -67,69 +71,126 @@ internal fun CatalogScreen(
             failure = catalogError(error, "Couldn't reach Calibre-Web. Check the URL and your network.")
         }
     }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.widthIn(max = 540.dp).fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(::back, enabled = !downloading) { Text("Back") }
-                    Text("Calibre-Web", style = MaterialTheme.typography.headlineSmall,
-                        fontFamily = FontFamily.Serif, modifier = Modifier.weight(1f))
-                    TextButton(editServer, enabled = !downloading) { Text("Server") }
+    FolioScreen {
+        FolioTopBar(::back, backEnabled = !downloading, modifier = Modifier.padding(horizontal = 14.dp), action = {
+            TextButton(
+                editServer, enabled = !downloading,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                FolioGlyph(FolioIcon.Server, LocalContentColor.current, Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Server", style = MaterialTheme.typography.labelLarge)
+            }
+        })
+        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FolioIconTile(FolioIcon.Server, size = 42)
+                Column {
+                    Text("Calibre-Web", style = MaterialTheme.typography.headlineSmall, color = colors.onBackground)
+                    Text(
+                        source.root.host, color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(source.root.host, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 12.dp, bottom = 12.dp))
-                if (searchTemplate != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(query, { query = it }, Modifier.weight(1f), label = { Text("Search books") },
-                            enabled = !downloading, singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { search() }))
-                        TextButton(::search, enabled = query.isNotBlank() && !downloading) { Text("Search") }
+            }
+            if (searchTemplate != null) {
+                Row(
+                    Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        query, { query = it }, Modifier.weight(1f),
+                        label = { Text("Search books") },
+                        leadingIcon = { FolioGlyph(FolioIcon.Search, colors.onSurfaceVariant, Modifier.size(19.dp)) },
+                        enabled = !downloading, singleLine = true,
+                        shape = CircleShape,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { search() }),
+                    )
+                    TextButton(::search, enabled = query.isNotBlank() && !downloading) {
+                        Text("Search", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                if (downloading || (page == null && failure == null)) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 14.dp))
+            }
+            if (downloading || (page == null && failure == null)) {
+                LinearProgressIndicator(
+                    Modifier.fillMaxWidth().padding(top = 16.dp).height(4.dp).clip(CircleShape),
+                    trackColor = colors.outlineVariant,
+                )
+            }
+            failure?.let {
+                FolioNotice(it, Modifier.padding(top = 16.dp))
+                if (page == null) TextButton({ revision++ }, Modifier.padding(top = 4.dp)) {
+                    Text("Retry", style = MaterialTheme.typography.labelLarge)
                 }
-                failure?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
-                    if (page == null) TextButton({ revision++ }) { Text("Retry") }
-                }
-                val loaded = page
-                if (loaded != null) key(location) {
-                    LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
-                        if (loaded.entries.isEmpty()) item { Text("No EPUBs or sections on this page.") }
-                        items(loaded.entries) { entry ->
-                            ListItem(
-                                supportingContent = entry.author.takeIf(String::isNotBlank)?.let { { Text(it) } },
-                                trailingContent = { Text(if (entry.epub) "EPUB" else "›",
-                                    color = MaterialTheme.colorScheme.primary) },
-                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-                                modifier = Modifier.clickable(enabled = !downloading, role = Role.Button,
-                                    onClickLabel = if (entry.epub) "Download and open" else "Browse section") {
-                                    if (!entry.epub) visit(entry.link)
-                                    else {
-                                        downloading = true
-                                        failure = null
-                                        scope.launch {
-                                            try {
-                                                openBook(importBook(source, entry))
-                                            } catch (cancelled: CancellationException) {
-                                                throw cancelled
-                                            } catch (error: Exception) {
-                                                failure = catalogError(error, "Couldn't download or open this EPUB.")
-                                            } finally {
-                                                downloading = false
-                                            }
+            }
+            val loaded = page
+            if (loaded != null) key(location) {
+                LazyColumn(
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (loaded.entries.isEmpty()) item {
+                        FolioInset {
+                            Text(
+                                "No EPUBs or sections on this page.", color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                    items(loaded.entries) { entry ->
+                        ListItem(
+                            headlineContent = {
+                                Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            },
+                            supportingContent = entry.author.takeIf(String::isNotBlank)?.let {
+                                { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            },
+                            leadingContent = {
+                                FolioIconTile(
+                                    if (entry.epub) FolioIcon.Book else FolioIcon.Books,
+                                    accent = if (entry.epub) colors.primary else colors.secondary, size = 40,
+                                )
+                            },
+                            trailingContent = {
+                                if (entry.epub) FolioTag("EPUB")
+                                else FolioGlyph(FolioIcon.Forward, colors.onSurfaceVariant, Modifier.size(17.dp))
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(
+                                enabled = !downloading, role = Role.Button,
+                                onClickLabel = if (entry.epub) "Download and open" else "Browse section",
+                            ) {
+                                if (!entry.epub) visit(entry.link)
+                                else {
+                                    downloading = true
+                                    failure = null
+                                    scope.launch {
+                                        try {
+                                            openBook(importBook(source, entry))
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            failure = catalogError(error, "Couldn't download or open this EPUB.")
+                                        } finally {
+                                            downloading = false
                                         }
                                     }
-                                },
-                            ) { Text(entry.title) }
-                            HorizontalDivider()
-                        }
-                        loaded.next?.let { next ->
-                            item {
-                                OutlinedButton({ visit(next) }, enabled = !downloading,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Next page") }
+                                }
+                            },
+                        )
+                    }
+                    loaded.next?.let { next ->
+                        item {
+                            OutlinedButton(
+                                { visit(next) }, enabled = !downloading, shape = CircleShape,
+                                border = ButtonDefaults.outlinedButtonBorder(!downloading)
+                                    .copy(brush = androidx.compose.ui.graphics.SolidColor(colors.outline)),
+                                modifier = Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 50.dp),
+                            ) {
+                                Text("Next page", style = MaterialTheme.typography.labelLarge)
+                                Spacer(Modifier.width(8.dp))
+                                FolioGlyph(FolioIcon.Forward, LocalContentColor.current, Modifier.size(16.dp))
                             }
                         }
                     }

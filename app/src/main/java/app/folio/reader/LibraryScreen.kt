@@ -3,12 +3,12 @@ package app.folio.reader
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,18 +16,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -105,12 +102,20 @@ internal fun LibraryScreen(
     pendingImport?.let { (book, progress) ->
         val position = progress.position
         var options by remember(book.id, progress) { mutableStateOf(ProgressImportOptions()) }
-        AlertDialog(
-            onDismissRequest = { pendingImport = null },
-            title = { Text("Import book progress") },
+        FolioDialog(
+            onDismiss = { pendingImport = null },
+            title = "Import book progress",
+            icon = FolioIcon.Clipboard,
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Choose what to import for ${book.title}.")
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        "Choose what to import for ${book.title}.",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
                     ImportOption("Listening position", "Chapter ${position.chapter + 1}, passage ${position.passage + 1}" +
                         if (position.finished) " (finished)" else "", options.position) {
                         options = options.copy(position = it)
@@ -127,12 +132,12 @@ internal fun LibraryScreen(
                         options = options.copy(bookmarks = it)
                     }
                     if (book.id == selected && (options.position || options.voice)) {
-                        Text("Playback will pause.", modifier = Modifier.padding(top = 8.dp))
+                        FolioNotice("Playback will pause.", Modifier.padding(top = 6.dp), FolioNoticeTone.Info)
                     }
                 }
             },
             confirmButton = {
-                TextButton(enabled = options.position || options.voice || options.speed || options.bookmarks, onClick = {
+                Button(enabled = options.position || options.voice || options.speed || options.bookmarks, onClick = {
                     pendingImport = null
                     val needsDownload = books.importProgress(book, progress, options)
                     if (options.position || options.voice) {
@@ -149,77 +154,118 @@ internal fun LibraryScreen(
         )
     }
     audioDialog?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { audioDialog = null },
-            title = { Text("Clear saved audio?") },
+        FolioDialog(
+            onDismiss = { audioDialog = null },
+            title = "Clear saved audio?",
+            icon = FolioIcon.Trash,
+            accent = colors.error,
             text = {
-                Text("Remove generated narration for ${entry.title}. Folio will keep the book and your listening position. " +
-                    "It will generate the audio again when you listen.${if (entry.id == selected) " Playback will pause." else ""}")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Remove generated narration for ${entry.title}. Folio will keep the book and your " +
+                            "listening position, then generate the audio again when you listen.",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (entry.id == selected) FolioNotice("Playback will pause.", tone = FolioNoticeTone.Info)
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    audioDialog = null
-                    clearing = true
-                    message = null
-                    error = null
-                    scope.launch {
-                        try {
-                            books.clearAudio(entry.id)
-                            message = "Cleared saved audio for ${entry.title}."
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            android.util.Log.w("Folio", "Could not clear saved audio", failure)
-                            error = "Couldn't clear saved audio for ${entry.title}. Try again."
-                        } finally {
-                            clearing = false
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+                    onClick = {
+                        audioDialog = null
+                        clearing = true
+                        message = null
+                        error = null
+                        scope.launch {
+                            try {
+                                books.clearAudio(entry.id)
+                                message = "Cleared saved audio for ${entry.title}."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                android.util.Log.w("Folio", "Could not clear saved audio", failure)
+                                error = "Couldn't clear saved audio for ${entry.title}. Try again."
+                            } finally {
+                                clearing = false
+                            }
                         }
-                    }
-                }) { Text("Clear audio") }
+                    },
+                ) { Text("Clear audio") }
             },
             dismissButton = { TextButton({ audioDialog = null }) { Text("Cancel") } },
         )
     }
-    Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+    FolioScreen {
+        FolioTopBar(
+            back = close,
+            modifier = Modifier.padding(horizontal = 14.dp),
+            action = {
+                OutlinedButton(
+                    add, enabled = !busy, shape = CircleShape,
+                    border = ButtonDefaults.outlinedButtonBorder(!busy)
+                        .copy(brush = androidx.compose.ui.graphics.SolidColor(colors.outline)),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text("Book sources", style = MaterialTheme.typography.labelLarge)
+                }
+            },
+        )
+        Box(Modifier.fillMaxSize()) {
             LazyColumn(
-                Modifier.widthIn(max = 540.dp).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 22.dp, end = 22.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(close) { Text("Back") }
-                        OutlinedButton(add, enabled = !busy) { Text("Book sources") }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    Text("OFFLINE BOOKSHELF", color = colors.primary, fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
-                    Text("Your library", fontFamily = FontFamily.Serif, fontSize = 36.sp,
-                        modifier = Modifier.padding(top = 4.dp).semantics { heading() })
-                    Text("Pick up where you left off in any book on this device.",
-                        color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
+                    Spacer(Modifier.height(8.dp))
+                    FolioEyebrow("OFFLINE BOOKSHELF")
+                    Text(
+                        "Your library", style = MaterialTheme.typography.displaySmall, color = colors.onBackground,
+                        modifier = Modifier.padding(top = 6.dp).semantics { heading() },
+                    )
+                    Text(
+                        "Pick up where you left off in any book on this device.",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
+                    )
                 }
                 val shelf = entries
                 if ((shelf == null && error == null) || busy) {
-                    item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    item {
+                        LinearProgressIndicator(
+                            Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                            trackColor = colors.outlineVariant,
+                        )
+                    }
                 }
-                error?.let { item { Text(it, color = colors.error) } }
-                message?.let { item { Text(it, color = colors.primary) } }
+                error?.let { item { FolioNotice(it) } }
+                message?.let { item { FolioNotice(it, tone = FolioNoticeTone.Success) } }
                 if (shelf?.isEmpty() == true) item {
-                    Surface(shape = RoundedCornerShape(20.dp), color = colors.surface) {
-                        Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                            Text("No offline books yet", style = MaterialTheme.typography.titleMedium)
-                            Text("Import an EPUB from Files or download one from Calibre-Web.",
-                                color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 5.dp))
-                            TextButton(add, modifier = Modifier.padding(top = 4.dp)) { Text("Choose a book source") }
+                    FolioCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FolioIconTile(FolioIcon.Books)
+                            Text(
+                                "No offline books yet", style = MaterialTheme.typography.titleMedium,
+                                color = colors.onSurface, modifier = Modifier.padding(top = 4.dp),
+                            )
+                            Text(
+                                "Import an EPUB from Files or download one from Calibre-Web.",
+                                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                            )
+                            TextButton(add, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp)) {
+                                Text("Choose a book source", style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                     }
                 }
                 if (shelf != null) items(shelf, key = { it.id }) { entry ->
                     val current = entry.id == selected
-                    Surface(
+                    FolioCard(
+                        Modifier.fillMaxWidth(),
+                        accented = current,
+                        enabled = !busy && entry.chapters > 0,
+                        onClickLabel = if (current) "Return to player" else "Open ${entry.title}",
                         onClick = {
                             if (current) close() else {
                                 opening = entry.id
@@ -238,32 +284,46 @@ internal fun LibraryScreen(
                                 }
                             }
                         },
-                        enabled = !busy && entry.chapters > 0,
-                        shape = RoundedCornerShape(20.dp),
-                        color = colors.surface,
-                        border = BorderStroke(1.dp, if (current) colors.primary else colors.outline),
                     ) {
-                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(42.dp).background(colors.primary.copy(alpha = .12f), RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center) {
-                                Text(entry.title.firstOrNull()?.uppercase().orEmpty(), color = colors.primary,
-                                    fontSize = 22.sp, fontFamily = FontFamily.Serif)
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, top = 15.dp, bottom = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(46.dp)
+                                    .background(colors.primary.copy(alpha = .12f), RoundedCornerShape(14.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    entry.title.firstOrNull()?.uppercase().orEmpty(), color = colors.primary,
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
                             }
-                            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis)
-                                Text(entry.author, style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column(
+                                Modifier.weight(1f).padding(start = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text(
+                                    entry.title, style = MaterialTheme.typography.titleMedium,
+                                    color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    entry.author, style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
                                 val position = entry.position
-                                Text(when {
-                                    opening == entry.id -> "Opening…"
-                                    current -> "Selected"
-                                    entry.chapters == 0 -> "Unavailable"
-                                    position?.finished == true -> "Finished"
-                                    position != null -> "Resume · Chapter ${(position.chapter + 1).coerceIn(1, entry.chapters)}"
-                                    else -> "Ready to listen"
-                                }, color = colors.primary, style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(top = 6.dp))
+                                Text(
+                                    when {
+                                        opening == entry.id -> "Opening…"
+                                        current -> "Selected"
+                                        entry.chapters == 0 -> "Unavailable"
+                                        position?.finished == true -> "Finished"
+                                        position != null -> "Resume · Chapter ${(position.chapter + 1).coerceIn(1, entry.chapters)}"
+                                        else -> "Ready to listen"
+                                    },
+                                    color = colors.primary, style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
                             }
                             Box {
                                 var expanded by remember { mutableStateOf(false) }
@@ -272,22 +332,28 @@ internal fun LibraryScreen(
                                     enabled = !busy,
                                     modifier = Modifier.semantics { contentDescription = "Book options for ${entry.title}" },
                                 ) {
-                                    Text("⋮", color = colors.primary, fontSize = 24.sp,
-                                        modifier = Modifier.clearAndSetSemantics {})
+                                    FolioGlyph(FolioIcon.More, colors.onSurfaceVariant, Modifier.size(19.dp))
                                 }
-                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                DropdownMenu(
+                                    expanded = expanded, onDismissRequest = { expanded = false },
+                                    shape = MaterialTheme.shapes.medium,
+                                    containerColor = colors.surfaceContainerHigh,
+                                ) {
                                     DropdownMenuItem(
                                         text = { Text("Copy progress to clipboard") },
+                                        leadingIcon = { FolioGlyph(FolioIcon.Clipboard, colors.onSurfaceVariant, Modifier.size(19.dp)) },
                                         enabled = entry.chapters > 0,
                                         onClick = { expanded = false; transferProgress(entry, paste = false) },
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Paste progress from clipboard") },
+                                        leadingIcon = { FolioGlyph(FolioIcon.Download, colors.onSurfaceVariant, Modifier.size(19.dp)) },
                                         enabled = entry.chapters > 0,
                                         onClick = { expanded = false; pasteEntry = entry },
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Clear saved audio") },
+                                        leadingIcon = { FolioGlyph(FolioIcon.Trash, colors.onSurfaceVariant, Modifier.size(19.dp)) },
                                         onClick = { expanded = false; audioDialog = entry },
                                     )
                                 }
@@ -296,7 +362,12 @@ internal fun LibraryScreen(
                     }
                 }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
+                Snackbar(
+                    it, shape = MaterialTheme.shapes.small,
+                    containerColor = colors.surfaceContainerHighest, contentColor = colors.onSurface,
+                )
+            }
         }
     }
 }
@@ -309,15 +380,25 @@ private fun ImportOption(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
-            .heightIn(min = 48.dp).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (checked && enabled) colors.primary.copy(alpha = .08f) else colors.surfaceContainerLow,
     ) {
-        Checkbox(checked, onCheckedChange = null, enabled = enabled)
-        Column(Modifier.padding(start = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(detail, style = MaterialTheme.typography.bodySmall)
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+                .heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked, onCheckedChange = null, enabled = enabled)
+            Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    title, style = MaterialTheme.typography.titleSmall,
+                    color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+                )
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
         }
     }
 }
