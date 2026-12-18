@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 internal enum class FolioIcon {
     Play, Pause, Previous, Next, SkipBack, SkipForward, Minus, Plus,
     Back, Forward, Expand, Bookmark, BookmarkAdd, Book, Books, File, Server, More, Download, Trash,
-    Edit, Search, Speaker, Stop, Check, Close, Clipboard, Sparkle, Alert, Info, Mark,
+    Edit, Search, Speaker, Stop, Check, Close, Clipboard, Sparkle, Alert, Info, Clock, Mark,
 }
 
 @Composable
@@ -85,6 +85,11 @@ internal fun DrawScope.drawFolioIcon(icon: FolioIcon, color: Color) {
     }
 
     when (icon) {
+        FolioIcon.Clock -> {
+            ring(12f, 12f, 8.5f)
+            line(12f, 7.5f, 12f, 12f)
+            line(12f, 12f, 15.5f, 14f)
+        }
         FolioIcon.Play -> triangle(left = false, shift = 1f)
         FolioIcon.Pause -> {
             line(9f, 5.5f, 9f, 18.5f, 2.6f * unit)

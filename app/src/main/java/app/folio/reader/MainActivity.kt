@@ -224,7 +224,12 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
     val chapterIndex = state.chapter.coerceIn(book.chapters.indices)
     val chapter = book.chapters[chapterIndex]
     val number = remember { NumberFormat.getIntegerInstance() }
-    val wordsRead = if (state.finished) chapter.words else chapter.wordsThrough(state.passage, state.passageProgress)
+    val speed = state.speed.toDouble()
+    val chapterElapsedMs = if (state.finished) chapter.estimatedDurationMs
+        else chapter.estimatedElapsedMs(state.passage, state.passageProgress, state.passageOffsetMs)
+    val chapterTime = ListeningTime(chapter.estimatedDurationMs / speed, chapterElapsedMs / speed)
+    val bookTime = book.listeningTime(chapterIndex, chapterElapsedMs, state.speed)
+    val wordsRead = if (state.finished) chapter.words else chapter.wordsThrough(state.passage, state.passageProgress ?: 0f)
     Spacer(Modifier.height(4.dp))
     Artwork(book, Modifier.widthIn(max = 228.dp).fillMaxWidth().aspectRatio(1f))
     Spacer(Modifier.height(24.dp))
@@ -241,23 +246,8 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
     Spacer(Modifier.height(22.dp))
     FolioCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
-            Text(
-                chapter.title, color = colors.onSurface, style = MaterialTheme.typography.titleMedium,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            val target = if (state.finished) 1f else if (chapter.words > 0) wordsRead.toFloat() / chapter.words
-                else (state.passage + state.passageProgress) / chapter.passages.size
-            val progress by animateFloatAsState(target.coerceIn(0f, 1f), tween(320), label = "chapterProgress")
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().padding(top = 15.dp).height(6.dp).clip(CircleShape),
-                color = colors.primary, trackColor = colors.outline, gapSize = 0.dp, drawStopIndicator = {},
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    "Chapter ${chapterIndex + 1} of ${book.chapters.size}",
-                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FolioEyebrow("CHAPTER ${chapterIndex + 1} OF ${book.chapters.size}", Modifier.weight(1f), letterSpacing = 1)
                 Text(
                     when {
                         state.waiting -> "Preparing audio…"
@@ -266,11 +256,25 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
                         else -> "Offline narration"
                     },
                     color = if (state.playing) colors.primary else colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.End, modifier = Modifier.weight(1f),
                 )
             }
+            Text(
+                chapter.title, color = colors.onSurface, style = MaterialTheme.typography.titleMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            ListeningProgressBar(chapterTime.progress, colors.primary, "Chapter progress", Modifier.padding(top = 14.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ListeningTimeStat("Elapsed", chapterTime.elapsedMs, Modifier.weight(1f))
+                ListeningTimeStat("Chapter total", chapterTime.totalMs, Modifier.weight(1f),
+                    alignment = Alignment.CenterHorizontally, textAlign = TextAlign.Center)
+                ListeningTimeStat("Left in chapter", chapterTime.remainingMs, Modifier.weight(1f),
+                    accent = colors.primary, alignment = Alignment.End, textAlign = TextAlign.End)
+            }
             Row(
-                Modifier.fillMaxWidth().padding(top = 18.dp),
+                Modifier.fillMaxWidth().padding(top = 16.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
                 TransportButton(FolioIcon.Previous, "Previous chapter", chapterIndex > 0) {
@@ -347,6 +351,7 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
         FolioButtonLabel("Read along", FolioIcon.Book, iconSize = 18)
     }
     key(book.id) { BookmarkControls(book, books, state.canReturnFromBookmark) }
+    BookListeningProgress(bookTime, Modifier.fillMaxWidth().padding(top = 18.dp))
     Spacer(Modifier.height(26.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -358,6 +363,7 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
     Spacer(Modifier.height(10.dp))
     book.chapters.forEachIndexed { index, item ->
         val selected = index == chapterIndex
+        val duration = remember(item, speed) { formatListeningTime(item.estimatedDurationMs / speed) }
         val background by animateColorAsState(
             if (selected) colors.primary.copy(alpha = .10f) else Color.Transparent, tween(200), label = "chapterRow",
         )
@@ -368,11 +374,14 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
                 .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                (index + 1).toString().padStart(2, '0'),
-                color = if (selected) colors.primary else colors.onSurfaceVariant,
-                style = MaterialTheme.typography.labelMedium,
-            )
+            Box(Modifier.widthIn(min = 18.dp), contentAlignment = Alignment.CenterStart) {
+                if (selected) {
+                    FolioGlyph(FolioIcon.Play, colors.primary, Modifier.size(14.dp))
+                } else {
+                    Text((index + 1).toString().padStart(2, '0'), color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     item.title, color = if (selected) colors.primary else colors.onBackground,
@@ -383,7 +392,75 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
-            if (selected) FolioGlyph(FolioIcon.Play, colors.primary, Modifier.size(14.dp))
+            Text(
+                "≈ $duration",
+                color = if (selected) colors.primary else colors.onSurface,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 112.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ListeningProgressBar(progress: Float, accent: Color, label: String, modifier: Modifier = Modifier) {
+    val animated by animateFloatAsState(progress, tween(320), label = label)
+    LinearProgressIndicator(
+        progress = { animated },
+        modifier = modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
+            .semantics { contentDescription = label },
+        color = accent, trackColor = MaterialTheme.colorScheme.outline, gapSize = 0.dp, drawStopIndicator = {},
+    )
+}
+
+@Composable
+private fun ListeningTimeStat(
+    label: String,
+    milliseconds: Double,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.onSurface,
+    alignment: Alignment.Horizontal = Alignment.Start,
+    textAlign: TextAlign = TextAlign.Start,
+) {
+    Column(
+        modifier.semantics(mergeDescendants = true) {},
+        horizontalAlignment = alignment, verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            "≈ ${formatListeningTime(milliseconds)}", color = accent, textAlign = textAlign,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+        )
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = textAlign,
+            style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun BookListeningProgress(time: ListeningTime, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    FolioCard(modifier) {
+        Column(Modifier.fillMaxWidth().background(FolioFeatureWash).padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FolioIconTile(FolioIcon.Clock, accent = colors.secondary, size = 42)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    FolioEyebrow("BOOK PROGRESS", Modifier.semantics { heading() }, color = colors.secondary)
+                    Text(
+                        "≈ ${formatListeningTime(time.remainingMs)} left",
+                        color = colors.onSurface,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                    )
+                }
+            }
+            ListeningProgressBar(time.progress, colors.secondary, "Book progress", Modifier.padding(top = 14.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ListeningTimeStat("Elapsed", time.elapsedMs, Modifier.weight(1f))
+                ListeningTimeStat("Book total", time.totalMs, Modifier.weight(1f),
+                    alignment = Alignment.End, textAlign = TextAlign.End)
+            }
+            Text(
+                "Estimated at your playback speed", color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp),
+            )
         }
     }
 }

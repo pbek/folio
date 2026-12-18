@@ -29,13 +29,43 @@ internal data class Book(
     val language: String? = null,
 ) {
     val timeline = BookTimeline(chapters.map { it.passages.size })
+    private val chapterStartsMs = chapters.runningFold(0L) { total, chapter -> total + chapter.estimatedDurationMs }
+
+    fun listeningTime(chapter: Int, elapsedInChapterMs: Long, speed: Float) = ListeningTime(
+        chapterStartsMs.last() / speed.toDouble(),
+        (chapterStartsMs[chapter] + elapsedInChapterMs) / speed.toDouble(),
+    )
 }
 
 private val word = Regex("[\\p{L}\\p{N}]+(?:[’'][\\p{L}\\p{N}]+)*")
+private val unspacedScript = Regex("[\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}]")
+private const val ESTIMATED_WORD_MS = 375L // 160 words per minute at 1×.
+
+private fun narrationWordCount(text: String, wordCount: Int): Int {
+    if (!unspacedScript.containsMatchIn(text)) return wordCount
+    // Japanese narration can contain whole sentences without spaces.
+    val boundaries = BreakIterator.getWordInstance(Locale.JAPANESE).apply { setText(text) }
+    var count = 0
+    var start = boundaries.first()
+    var end = boundaries.next()
+    while (end != BreakIterator.DONE) {
+        if (word.containsMatchIn(text.substring(start, end))) count++
+        start = end
+        end = boundaries.next()
+    }
+    return count
+}
 
 internal data class Chapter(val title: String, val passages: List<Passage>) {
     private val wordStarts = passages.runningFold(0) { total, passage -> total + word.findAll(passage.text).count() }
     val words = wordStarts.last()
+    private val passageStartsMs = passages.indices.runningFold(0L) { total, index ->
+        val passage = passages[index]
+        val passageWords = narrationWordCount(passage.text, wordStarts[index + 1] - wordStarts[index])
+        total + passageWords * ESTIMATED_WORD_MS + passage.pauseMs
+    }
+    val estimatedDurationMs = passageStartsMs.last()
+
     val readingParagraphs: List<IntRange> by lazy {
         buildList {
             var start = 0
@@ -51,6 +81,14 @@ internal data class Chapter(val title: String, val passages: List<Passage>) {
     fun wordsThrough(passage: Int, fraction: Float): Int {
         val index = passage.coerceIn(passages.indices)
         return wordStarts[index] + ((wordStarts[index + 1] - wordStarts[index]) * fraction.coerceIn(0f, 1f)).toInt()
+    }
+
+    fun estimatedElapsedMs(passage: Int, fraction: Float?, offsetMs: Long): Long {
+        val index = passage.coerceIn(passages.indices)
+        val start = passageStartsMs[index]
+        val durationMs = passageStartsMs[index + 1] - start
+        val elapsedMs = fraction?.let { (durationMs * it.toDouble()).toLong() } ?: offsetMs
+        return start + elapsedMs.coerceIn(0, durationMs)
     }
 }
 internal data class Passage(val text: String, val pauseMs: Int, val endsParagraph: Boolean = true)

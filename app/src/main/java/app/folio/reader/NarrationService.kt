@@ -56,7 +56,8 @@ internal data class Playback(
     val canSkipForward: Boolean = false,
     val speed: Float = DEFAULT_PLAYBACK_SPEED,
     val voice: NarrationVoice = heartVoice,
-    val passageProgress: Float = 0f,
+    val passageProgress: Float? = null,
+    val passageOffsetMs: Long = 0,
     val error: String? = null,
     val canReturnFromBookmark: Boolean = false,
 )
@@ -726,6 +727,8 @@ class NarrationService : MediaSessionService() {
         val finished = isFinished()
         val index = currentIndex()
         val position = book?.timeline?.position(index) ?: BookPosition()
+        val offset = currentOffset()
+        val duration = queuedDurations[index] ?: player.duration
         val waiting = book != null && player.playWhenReady && !player.isPlaying && !finished && error == null &&
             (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_BUFFERING ||
                 player.playbackState == Player.STATE_ENDED)
@@ -742,7 +745,8 @@ class NarrationService : MediaSessionService() {
             canSkipForward = book?.let { index < it.timeline.size - 1 } ?: false,
             speed = player.playbackParameters.speed,
             voice = voice,
-            passageProgress = if (player.duration > 0) (currentOffset().toFloat() / player.duration).coerceIn(0f, 1f) else 0f,
+            passageProgress = duration.takeIf { it > 0 }?.let { (offset.toFloat() / it).coerceIn(0f, 1f) },
+            passageOffsetMs = offset,
             error = error,
             canReturnFromBookmark = book?.let(storage::hasBookmarkReturn) == true,
         )
