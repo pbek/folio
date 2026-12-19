@@ -9,13 +9,20 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.os.BundleCompat
 import java.io.File
 
 class PlaybackWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        manager.updateAppWidget(ids, views(context, ListeningRoom.playback.value))
+        updateWidgets(context, manager, ids, ListeningRoom.playback.value)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        manager.updateAppWidget(id, sizedViews(views(context, ListeningRoom.playback.value), options))
     }
 
     internal companion object {
@@ -56,7 +63,44 @@ class PlaybackWidget : AppWidgetProvider() {
                 .putBoolean("back", display.back).putBoolean("forward", display.forward).apply()
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, PlaybackWidget::class.java))
-            if (ids.isNotEmpty()) manager.updateAppWidget(ids, views(context, state))
+            updateWidgets(context, manager, ids, state)
+        }
+
+        private fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray, state: Playback) {
+            if (ids.isEmpty()) return
+            val base = views(context, state)
+            for (id in ids) manager.updateAppWidget(id, sizedViews(base, manager.getAppWidgetOptions(id)))
+        }
+
+        private fun sizedViews(base: RemoteViews, options: Bundle): RemoteViews {
+            fun forSize(width: Float, height: Float): RemoteViews = RemoteViews(base).apply {
+                val tall = height >= 120
+                // Leave at least 40dp for text before showing the cover beside the controls.
+                val coverWidth = if (tall) 232 else 216
+                val showCover = width <= 0 || width >= coverWidth
+                setViewVisibility(R.id.widget_cover, if (showCover && !tall) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.widget_cover_large, if (showCover && tall) View.VISIBLE else View.GONE)
+                setInt(R.id.widget_title, "setMaxLines", if (tall) 2 else 1)
+                setInt(R.id.widget_chapter, "setMaxLines", if (tall) 2 else 1)
+            }
+
+            if (Build.VERSION.SDK_INT >= 31) {
+                val sizes = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
+                // RemoteViews accepts up to sixteen size-specific layouts.
+                if (sizes != null && sizes.size in 1..16) {
+                    return RemoteViews(sizes.associateWith { forSize(it.width, it.height) })
+                }
+            }
+
+            val landscape = forSize(
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH).toFloat(),
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).toFloat(),
+            )
+            val portrait = forSize(
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).toFloat(),
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).toFloat(),
+            )
+            return RemoteViews(landscape, portrait)
         }
 
         private fun views(context: Context, state: Playback): RemoteViews {
@@ -72,11 +116,13 @@ class PlaybackWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_chapter, if (state.waiting) context.getString(R.string.widget_preparing)
                     else saved.getString("chapter", null) ?: context.getString(R.string.widget_empty))
                 val bitmap = cover ?: BitmapFactory.decodeFile(File(context.filesDir, COVER).path)?.also { cover = it }
-                if (bitmap != null) setImageViewBitmap(R.id.widget_cover, bitmap)
-                else setImageViewResource(R.id.widget_cover, R.drawable.folio_mark)
-                setContentDescription(R.id.widget_cover, title)
+                for (id in listOf(R.id.widget_cover, R.id.widget_cover_large)) {
+                    if (bitmap != null) setImageViewBitmap(id, bitmap)
+                    else setImageViewResource(id, R.drawable.folio_mark)
+                    setContentDescription(id, title)
+                    setOnClickPendingIntent(id, app)
+                }
                 setOnClickPendingIntent(R.id.widget_root, app)
-                setOnClickPendingIntent(R.id.widget_cover, app)
                 setViewVisibility(R.id.widget_previous, if (saved.getBoolean("back", false)) View.VISIBLE else View.INVISIBLE)
                 setViewVisibility(R.id.widget_next, if (saved.getBoolean("forward", false)) View.VISIBLE else View.INVISIBLE)
                 setOnClickPendingIntent(R.id.widget_previous, control(-1))
