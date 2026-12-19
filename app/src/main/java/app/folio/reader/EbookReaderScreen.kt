@@ -1,6 +1,9 @@
 package app.folio.reader
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +47,10 @@ internal fun EbookReaderScreen(
     jumpToListening: (() -> Unit)?,
     jumpingToListening: Boolean,
     notices: SnackbarHostState,
+    fullScreen: Boolean,
+    showFullScreenExit: Boolean,
+    enterFullScreen: () -> Unit,
+    exitFullScreen: () -> Unit,
     setAppearance: (EbookAppearance) -> Unit,
     dismissLink: () -> Unit,
     openLink: () -> Unit,
@@ -54,39 +61,44 @@ internal fun EbookReaderScreen(
     val entries = remember(contents) { flattenContents(contents) }
     val section = remember(entries, locator) { currentEntry(entries, locator) }
     val progress = locator?.locations?.totalProgression?.coerceIn(0.0, 1.0)
-    FolioScreen(maxWidth = 920) {
-        FolioTopBar(back = close, title = title) {
-            if (jumpToListening != null) {
-                val label = "Jump to listening position"
-                TooltipBox(
-                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-                    tooltip = { PlainTooltip { Text(label) } },
-                    state = rememberTooltipState(),
-                ) {
-                    FilledTonalIconButton(
-                        onClick = jumpToListening,
-                        enabled = ready && !jumpingToListening,
-                        modifier = Modifier.semantics { contentDescription = label },
+    val pageColor = if (error == null) Color(appearance.theme.backgroundColor) else colors.surfaceContainerLow
+    FolioScreen(
+        modifier = if (fullScreen) Modifier.background(pageColor) else Modifier,
+        maxWidth = if (fullScreen) null else 920,
+    ) {
+        if (!fullScreen) {
+            FolioTopBar(back = close, title = title) {
+                if (jumpToListening != null) {
+                    val label = "Jump to listening position"
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+                        tooltip = { PlainTooltip { Text(label) } },
+                        state = rememberTooltipState(),
                     ) {
-                        if (jumpingToListening) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            FolioGlyph(FolioIcon.Headphones, LocalContentColor.current, Modifier.size(20.dp))
+                        FilledTonalIconButton(
+                            onClick = jumpToListening,
+                            enabled = ready && !jumpingToListening,
+                            modifier = Modifier.semantics { contentDescription = label },
+                        ) {
+                            if (jumpingToListening) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                FolioGlyph(FolioIcon.Headphones, LocalContentColor.current, Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
-            }
-            TextButton(
-                { panel = ReaderPanel.Appearance }, enabled = ready,
-                modifier = Modifier.padding(end = 4.dp).semantics { contentDescription = "Reading appearance" },
-            ) {
-                Text("Aa", style = MaterialTheme.typography.titleMedium)
+                TextButton(
+                    { panel = ReaderPanel.Appearance }, enabled = ready,
+                    modifier = Modifier.padding(end = 4.dp).semantics { contentDescription = "Reading appearance" },
+                ) {
+                    Text("Aa", style = MaterialTheme.typography.titleMedium)
+                }
             }
         }
+        val frame = if (fullScreen) Modifier else Modifier.padding(horizontal = 10.dp).clip(MaterialTheme.shapes.large)
         Box(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp)
-                .clip(MaterialTheme.shapes.large)
-                .background(if (error == null) Color(appearance.theme.backgroundColor) else colors.surfaceContainerLow),
+            Modifier.weight(1f).fillMaxWidth().then(frame).background(pageColor),
         ) {
             pages()
             if (error != null) {
@@ -103,35 +115,51 @@ internal fun EbookReaderScreen(
                 }
             }
             SnackbarHost(notices, Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp))
-        }
-        Column(Modifier.fillMaxWidth().padding(start = FolioGutter, end = FolioGutter, top = 10.dp, bottom = 5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    locator?.title?.takeIf { it.isNotBlank() } ?: entries.getOrNull(section)?.title ?: "Read ebook",
-                    Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+            if (fullScreen) {
+                EbookFullScreenButton(
+                    fullScreen = true,
+                    onClick = exitFullScreen,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                    visible = showFullScreenExit,
                 )
-                if (progress != null) {
-                    Text("${floor(progress * 100).toInt()}%", Modifier.padding(start = 10.dp),
-                        color = colors.primary, style = MaterialTheme.typography.labelMedium)
-                }
             }
-            LinearProgressIndicator(
-                progress = { progress?.toFloat() ?: 0f },
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp).clip(CircleShape),
-                trackColor = colors.outlineVariant,
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(previous, enabled = ready) {
-                    FolioGlyph(FolioIcon.Back, LocalContentColor.current, Modifier.size(20.dp), label = "Previous page")
-                }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    TextButton({ panel = ReaderPanel.Contents }, enabled = ready && entries.isNotEmpty()) {
-                        FolioButtonLabel("Contents", FolioIcon.Books)
+        }
+        if (!fullScreen) {
+            Column(Modifier.fillMaxWidth().padding(start = FolioGutter, end = FolioGutter, top = 10.dp, bottom = 5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        locator?.title?.takeIf { it.isNotBlank() } ?: entries.getOrNull(section)?.title ?: "Read ebook",
+                        Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (progress != null) {
+                        Text("${floor(progress * 100).toInt()}%", Modifier.padding(start = 10.dp),
+                            color = colors.primary, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                IconButton(next, enabled = ready) {
-                    FolioGlyph(FolioIcon.Forward, LocalContentColor.current, Modifier.size(20.dp), label = "Next page")
+                LinearProgressIndicator(
+                    progress = { progress?.toFloat() ?: 0f },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp).clip(CircleShape),
+                    trackColor = colors.outlineVariant,
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(previous, enabled = ready) {
+                        FolioGlyph(FolioIcon.Back, LocalContentColor.current, Modifier.size(20.dp), label = "Previous page")
+                    }
+                    Row(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton({ panel = ReaderPanel.Contents }, enabled = ready && entries.isNotEmpty(),
+                            modifier = Modifier.weight(1f, fill = false)) {
+                            FolioButtonLabel("Contents", FolioIcon.Books)
+                        }
+                        EbookFullScreenButton(fullScreen = false, onClick = enterFullScreen, enabled = ready)
+                    }
+                    IconButton(next, enabled = ready) {
+                        FolioGlyph(FolioIcon.Forward, LocalContentColor.current, Modifier.size(20.dp), label = "Next page")
+                    }
                 }
             }
         }
@@ -157,6 +185,38 @@ internal fun EbookReaderScreen(
             confirmButton = { Button(openLink) { Text("Open link") } },
             dismissButton = { TextButton(dismissLink) { Text("Cancel") } },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EbookFullScreenButton(
+    fullScreen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    visible: Boolean = true,
+) {
+    val label = if (fullScreen) "Exit full screen" else "Full screen"
+    AnimatedVisibility(visible = visible, modifier = modifier, enter = fadeIn(), exit = fadeOut()) {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                if (fullScreen) TooltipAnchorPosition.Below else TooltipAnchorPosition.Above,
+            ),
+            tooltip = { PlainTooltip { Text(label) } },
+            state = rememberTooltipState(),
+        ) {
+            FilledTonalIconButton(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = Modifier.semantics { contentDescription = label },
+            ) {
+                FolioGlyph(
+                    if (fullScreen) FolioIcon.ExitFullScreen else FolioIcon.FullScreen,
+                    LocalContentColor.current, Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 

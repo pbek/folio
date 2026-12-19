@@ -1,11 +1,14 @@
 package app.folio.reader
 
 import android.content.Intent
+import android.view.View
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -122,6 +125,49 @@ class EbookReaderTest {
                 })()
             """.trimIndent())
             assertEquals(saved, books.savedPosition(book.id))
+        }
+    }
+
+    @Test fun fullScreenExpandsThePageAndBackRestoresTheReader() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val books = BookStorage(context)
+        val book = runBlocking {
+            books.import {
+                demoEpub(
+                    UUID.randomUUID().toString(), "Full screen EPUB", "Folio",
+                    listOf("The shore" to listOf("The tide came in just before dawn.")),
+                    listOf("THE SHORE"), "#51445F", "#17182C",
+                ).inputStream()
+            }
+        }
+        val intent = Intent(context, EbookReaderActivity::class.java).putExtra("bookId", book.id)
+        ActivityScenario.launch<EbookReaderActivity>(intent).use { scenario ->
+            lateinit var reader: EbookReaderActivity
+            lateinit var originalPages: View
+            var originalHeight = 0
+            scenario.onActivity { reader = it }
+            val textIsVisible = "document.body.textContent.includes('The tide came in just before dawn.')"
+            waitForPage(reader, textIsVisible)
+            scenario.onActivity {
+                originalPages = it.findViewById(R.id.ebook_pages)
+                originalHeight = originalPages.height
+            }
+            compose.onNodeWithContentDescription("Full screen").performClick()
+            compose.onNodeWithText("Contents").assertDoesNotExist()
+            compose.waitUntil(timeoutMillis = 10_000) {
+                var expanded = false
+                scenario.onActivity {
+                    val insets = ViewCompat.getRootWindowInsets(it.window.decorView)
+                    expanded = originalPages.height > originalHeight &&
+                        insets?.isVisible(WindowInsetsCompat.Type.statusBars()) == false &&
+                        insets.isVisible(WindowInsetsCompat.Type.navigationBars()) == false
+                }
+                expanded
+            }
+            waitForPage(reader, textIsVisible)
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithContentDescription("Full screen").assertExists()
+            waitForPage(reader, textIsVisible)
         }
     }
 

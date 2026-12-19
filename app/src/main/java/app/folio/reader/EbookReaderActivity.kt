@@ -7,13 +7,18 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
 import androidx.fragment.app.commitNow
@@ -22,14 +27,18 @@ import androidx.lifecycle.withResumed
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.input.InputListener
+import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.navigator.util.DirectionalNavigationAdapter
 import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Layout
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.isRestricted
 import org.readium.r2.shared.util.AbsoluteUrl
@@ -51,6 +60,8 @@ class EbookReaderActivity : FragmentActivity() {
     private var appearance by mutableStateOf(EbookAppearance())
     private var jumpingToListening by mutableStateOf(false)
     private val notices = SnackbarHostState()
+    private var fullScreen by mutableStateOf(false)
+    private var showFullScreenExit by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // A restored Fragment cannot render until its publication is reopened from disk.
@@ -68,6 +79,7 @@ class EbookReaderActivity : FragmentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        if (savedInstanceState?.getBoolean(FULL_SCREEN) == true) updateFullScreen(true)
         appearance = EbookAppearance(
             theme = Theme.entries.firstOrNull { it.name == preferences.getString("theme", null) } ?: Theme.SEPIA,
             textSize = preferences.getInt("textSize", 100).coerceIn(80, 200),
@@ -80,6 +92,14 @@ class EbookReaderActivity : FragmentActivity() {
                 val locator = pages?.currentLocator?.collectAsState()?.value
                 val listeningBook by ListeningRoom.book.collectAsState()
                 val canJumpToListening = listeningBook?.id == bookId || books.savedPosition(bookId) != null
+                val accessibility = LocalAccessibilityManager.current
+                BackHandler(enabled = fullScreen) { updateFullScreen(false) }
+                LaunchedEffect(showFullScreenExit, opened) {
+                    if (showFullScreenExit && opened?.metadata?.layout != Layout.FIXED) {
+                        delay(accessibility?.calculateRecommendedTimeoutMillis(3_000, containsControls = true) ?: 3_000)
+                        showFullScreenExit = false
+                    }
+                }
                 EbookReaderScreen(
                     title = opened?.metadata?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle,
                     contents = opened?.let { it.tableOfContents.ifEmpty { it.readingOrder } }.orEmpty(),
@@ -97,6 +117,10 @@ class EbookReaderActivity : FragmentActivity() {
                     } else null,
                     jumpingToListening = jumpingToListening,
                     notices = notices,
+                    fullScreen = fullScreen,
+                    showFullScreenExit = showFullScreenExit,
+                    enterFullScreen = { updateFullScreen(true) },
+                    exitFullScreen = { updateFullScreen(false) },
                     setAppearance = ::updateAppearance,
                     dismissLink = { externalLink = null },
                     openLink = ::openExternalLink,
@@ -127,6 +151,27 @@ class EbookReaderActivity : FragmentActivity() {
             } finally {
                 if (publication !== opened) opened?.close()
             }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(FULL_SCREEN, fullScreen)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun updateFullScreen(enabled: Boolean) {
+        fullScreen = enabled
+        showFullScreenExit = enabled
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = if (enabled) {
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+        }
+        if (enabled) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -171,6 +216,14 @@ class EbookReaderActivity : FragmentActivity() {
             )
             val pages = factory.instantiate(classLoader, EpubNavigatorFragment::class.java.name) as EpubNavigatorFragment
             supportFragmentManager.commitNow { add(container, pages, PAGES_TAG) }
+            pages.addInputListener(object : InputListener {
+                override fun onTap(event: TapEvent): Boolean {
+                    val width = pages.publicationView.width
+                    if (!fullScreen || event.point.x !in (width * .3f)..(width * .7f)) return false
+                    showFullScreenExit = !showFullScreenExit
+                    return true
+                }
+            })
             pages.addInputListener(DirectionalNavigationAdapter(pages, animatedTransition = true))
             navigator = pages
             lifecycleScope.launch {
@@ -214,6 +267,7 @@ class EbookReaderActivity : FragmentActivity() {
         private const val BOOK_ID = "bookId"
         private const val BOOK_TITLE = "title"
         private const val PAGES_TAG = "ebookPages"
+        private const val FULL_SCREEN = "fullScreen"
 
         internal fun open(context: Context, bookId: String, title: String) {
             context.startActivity(Intent(context, EbookReaderActivity::class.java)

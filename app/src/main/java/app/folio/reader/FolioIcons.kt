@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 /** Line icons drawn on a shared 24-unit grid so every screen keeps the same weight and feel. */
 internal enum class FolioIcon {
     Play, Pause, Previous, Next, SkipBack, SkipForward, Minus, Plus,
-    Back, Forward, Expand, Bookmark, BookmarkAdd, Book, Books, File, Server, More, Download, Trash,
+    Back, Forward, Expand, FullScreen, ExitFullScreen, Bookmark, BookmarkAdd, Book, Books, File, Server, More, Download, Trash,
     Edit, Search, Speaker, Headphones, Stop, Check, Close, Clipboard, Sparkle, Star, StarFilled, Alert, Info, Clock, Mark,
 }
 
@@ -126,6 +126,18 @@ internal fun DrawScope.drawFolioIcon(icon: FolioIcon, color: Color) {
         }
         FolioIcon.Forward -> chevron(9.5f, 6.5f, 15f, 12f, 9.5f, 17.5f)
         FolioIcon.Expand -> chevron(6.5f, 9.5f, 12f, 15f, 17.5f, 9.5f)
+        FolioIcon.FullScreen -> {
+            chevron(4.5f, 9f, 4.5f, 4.5f, 9f, 4.5f)
+            chevron(15f, 4.5f, 19.5f, 4.5f, 19.5f, 9f)
+            chevron(19.5f, 15f, 19.5f, 19.5f, 15f, 19.5f)
+            chevron(9f, 19.5f, 4.5f, 19.5f, 4.5f, 15f)
+        }
+        FolioIcon.ExitFullScreen -> {
+            chevron(4.5f, 9f, 9f, 9f, 9f, 4.5f)
+            chevron(15f, 4.5f, 15f, 9f, 19.5f, 9f)
+            chevron(19.5f, 15f, 15f, 15f, 15f, 19.5f)
+            chevron(9f, 19.5f, 9f, 15f, 4.5f, 15f)
+        }
         FolioIcon.Bookmark -> bookmark()
         FolioIcon.BookmarkAdd -> {
             bookmark()

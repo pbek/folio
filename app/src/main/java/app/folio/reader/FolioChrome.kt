@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -26,13 +27,13 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun FolioScreen(
     modifier: Modifier = Modifier,
-    maxWidth: Int = 540,
+    maxWidth: Int? = 540,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().background(FolioBackdrop), contentAlignment = Alignment.TopCenter) {
             Column(
-                modifier.widthIn(max = maxWidth.dp).fillMaxSize().safeDrawingPadding(),
+                modifier.widthIn(max = maxWidth?.dp ?: Dp.Infinity).fillMaxSize().safeDrawingPadding(),
                 content = content,
             )
         }
