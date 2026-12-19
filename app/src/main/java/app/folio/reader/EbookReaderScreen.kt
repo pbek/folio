@@ -41,6 +41,9 @@ internal fun EbookReaderScreen(
     previous: () -> Unit,
     next: () -> Unit,
     jump: (Link) -> Unit,
+    jumpToListening: (() -> Unit)?,
+    jumpingToListening: Boolean,
+    notices: SnackbarHostState,
     setAppearance: (EbookAppearance) -> Unit,
     dismissLink: () -> Unit,
     openLink: () -> Unit,
@@ -53,6 +56,26 @@ internal fun EbookReaderScreen(
     val progress = locator?.locations?.totalProgression?.coerceIn(0.0, 1.0)
     FolioScreen(maxWidth = 920) {
         FolioTopBar(back = close, title = title) {
+            if (jumpToListening != null) {
+                val label = "Jump to listening position"
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+                    tooltip = { PlainTooltip { Text(label) } },
+                    state = rememberTooltipState(),
+                ) {
+                    FilledTonalIconButton(
+                        onClick = jumpToListening,
+                        enabled = ready && !jumpingToListening,
+                        modifier = Modifier.semantics { contentDescription = label },
+                    ) {
+                        if (jumpingToListening) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            FolioGlyph(FolioIcon.Headphones, LocalContentColor.current, Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
             TextButton(
                 { panel = ReaderPanel.Appearance }, enabled = ready,
                 modifier = Modifier.padding(end = 4.dp).semantics { contentDescription = "Reading appearance" },
@@ -79,6 +102,7 @@ internal fun EbookReaderScreen(
                     Text("Opening ebook…", style = MaterialTheme.typography.labelLarge, color = ink)
                 }
             }
+            SnackbarHost(notices, Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp))
         }
         Column(Modifier.fillMaxWidth().padding(start = FolioGutter, end = FolioGutter, top = 10.dp, bottom = 5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

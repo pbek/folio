@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -48,6 +49,8 @@ class EbookReaderActivity : FragmentActivity() {
     private var error by mutableStateOf<String?>(null)
     private var externalLink by mutableStateOf<Uri?>(null)
     private var appearance by mutableStateOf(EbookAppearance())
+    private var jumpingToListening by mutableStateOf(false)
+    private val notices = SnackbarHostState()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // A restored Fragment cannot render until its publication is reopened from disk.
@@ -75,6 +78,8 @@ class EbookReaderActivity : FragmentActivity() {
                 val opened = publication
                 val pages = navigator
                 val locator = pages?.currentLocator?.collectAsState()?.value
+                val listeningBook by ListeningRoom.book.collectAsState()
+                val canJumpToListening = listeningBook?.id == bookId || books.savedPosition(bookId) != null
                 EbookReaderScreen(
                     title = opened?.metadata?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle,
                     contents = opened?.let { it.tableOfContents.ifEmpty { it.readingOrder } }.orEmpty(),
@@ -87,6 +92,11 @@ class EbookReaderActivity : FragmentActivity() {
                     previous = { pages?.goBackward(animated = true) },
                     next = { pages?.goForward(animated = true) },
                     jump = { pages?.go(it) },
+                    jumpToListening = if (canJumpToListening) {
+                        { jumpToListening(bookId) }
+                    } else null,
+                    jumpingToListening = jumpingToListening,
+                    notices = notices,
                     setAppearance = ::updateAppearance,
                     dismissLink = { externalLink = null },
                     openLink = ::openExternalLink,
@@ -117,6 +127,31 @@ class EbookReaderActivity : FragmentActivity() {
             } finally {
                 if (publication !== opened) opened?.close()
             }
+        }
+    }
+
+    private fun jumpToListening(bookId: String) {
+        val book = publication ?: return
+        val pages = navigator ?: return
+        if (jumpingToListening) return
+        val listeningBook = ListeningRoom.book.value?.takeIf { it.id == bookId }
+        val position = ListeningRoom.service?.listeningPosition(bookId) ?: books.savedPosition(bookId)
+            ?: BookPosition().takeIf { listeningBook != null } ?: return
+        val chapter = listeningBook?.chapters?.getOrNull(position.chapter)
+        jumpingToListening = true
+        lifecycleScope.launch {
+            val jumped = try {
+                val target = withContext(Dispatchers.IO) { book.listeningLocation(position, chapter?.source) }
+                target != null && lifecycle.withResumed { pages.go(target) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w("Folio", "Could not locate narration in saved EPUB", failure)
+                false
+            } finally {
+                jumpingToListening = false
+            }
+            if (!jumped) notices.showSnackbar("Couldn’t find the listening position in this ebook.")
         }
     }
 

@@ -58,7 +58,7 @@ private fun narrationWordCount(text: String, wordCount: Int): Int {
     return count
 }
 
-internal data class Chapter(val title: String, val passages: List<Passage>) {
+internal data class Chapter(val title: String, val passages: List<Passage>, val source: Link? = null) {
     private val wordStarts = passages.runningFold(0) { total, passage -> total + word.findAll(passage.text).count() }
     val words = wordStarts.last()
     private val passageStartsMs = passages.indices.runningFold(0L) { total, index ->
@@ -126,23 +126,17 @@ internal suspend fun openBook(context: Context, uri: Uri, id: String): Book = wi
             }
         }
         collect(publication.tableOfContents)
-        val chapters = publication.readingOrder.mapNotNull { link ->
-            val bytes = publication.get(link)?.read()?.getOrElse { return@mapNotNull null }
-                ?: return@mapNotNull null
-            val document = bytes.inputStream().use { Jsoup.parse(it, null, "") }
-            val body = document.body()
-            body.select("script, style, nav, [hidden], [aria-hidden=true], [role=doc-noteref], " +
-                "[role=doc-footnote], [epub:type=noteref], [epub:type=footnote]").remove()
-            val heading = body.selectFirst("h1,h2,h3")?.text()
-            val paragraphs = body.select("p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,div,section")
-                .filter { block -> block.children().none { it.isBlock } }
-                .map(Element::text)
-                .ifEmpty { listOf(body.text()) }
-            val passages = paragraphs.flatMap(::narrationPassages)
-            if (passages.isEmpty()) return@mapNotNull null
-            val title = titles[link.href.toString()] ?: link.title ?: heading
-            title to passages
-        }.mapIndexed { index, (title, passages) -> Chapter(title.orEmpty().ifBlank { "Section ${index + 1}" }, passages) }
+        val chapters = buildList {
+            for (link in publication.readingOrder) {
+                val body = publication.narrationBody(link) ?: continue
+                body.ignoredNarrationElements().remove()
+                val heading = body.selectFirst("h1,h2,h3")?.text()
+                val passages = body.narrationParagraphs().flatMap { narrationPassages(it.text()) }
+                if (passages.isEmpty()) continue
+                val title = titles[link.href.toString()] ?: link.title ?: heading
+                add(Chapter(title.orEmpty().ifBlank { "Section ${size + 1}" }, passages, link))
+            }
+        }
         require(chapters.isNotEmpty()) { "No readable text was found in this EPUB." }
         Book(
             publication.metadata.title.orEmpty().ifBlank { "Untitled book" },
@@ -157,8 +151,26 @@ internal suspend fun openBook(context: Context, uri: Uri, id: String): Book = wi
     }
 }
 
+internal suspend fun Publication.narrationBody(link: Link): Element? {
+    val bytes = get(link)?.read()?.getOrElse { return null } ?: return null
+    return bytes.inputStream().use { Jsoup.parse(it, null, "").body() }
+}
+
+internal fun Element.ignoredNarrationElements() = select(
+    "script, style, nav, [hidden], [aria-hidden=true], [role=doc-noteref], " +
+        "[role=doc-footnote], [epub:type=noteref], [epub:type=footnote]",
+)
+
+internal fun Element.narrationParagraphs(): List<Element> =
+    select("p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,div,section")
+        .filter { block -> block.children().none { it.isBlock } }
+        .ifEmpty { listOf(this) }
+
+internal fun normalizeNarrationText(text: String): String =
+    text.replace("\u00ad", "").replace(Regex("[\\s\\u00a0]+"), " ").trim()
+
 internal fun narrationPassages(paragraph: String): List<Passage> {
-    val text = paragraph.replace("\u00ad", "").replace(Regex("[\\s\\u00a0]+"), " ").trim()
+    val text = normalizeNarrationText(paragraph)
     if (text.isEmpty()) return emptyList()
     if (text.matches(Regex("[*·•—–_\\s]+"))) return listOf(Passage("", 900))
     val limit = 290

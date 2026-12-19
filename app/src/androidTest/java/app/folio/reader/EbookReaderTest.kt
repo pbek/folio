@@ -1,5 +1,6 @@
 package app.folio.reader
 
+import android.content.Intent
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -38,6 +39,7 @@ class EbookReaderTest {
             }
         }
         val initial = Playback(chapter = 1, passageOffsetMs = 1_000)
+        books.save(book, BookPosition(chapter = 1, offsetMs = 1_000))
         ListeningRoom.book.value = book
         ListeningRoom.playback.value = initial
         fun openReader(): EbookReaderActivity {
@@ -72,6 +74,8 @@ class EbookReaderTest {
                     compose.onNodeWithText("Contents").performClick()
                     compose.onNodeWithText("The harbor").performClick()
                     waitForPage(reopened, "document.body.textContent.includes('Boats rested at anchor.')")
+                    compose.onNodeWithContentDescription("Jump to listening position").performClick()
+                    waitForPage(reopened, "document.body.textContent.includes('A light swept the cliffs.')")
                     assertEquals(initial, ListeningRoom.playback.value)
                 } finally {
                     instrumentation.runOnMainSync { reopened.finish() }
@@ -80,6 +84,44 @@ class EbookReaderTest {
         } finally {
             ListeningRoom.book.value = null
             ListeningRoom.playback.value = Playback()
+        }
+    }
+
+    @Test fun jumpsToTheSavedPassageInTheFormattedPage() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val books = BookStorage(context)
+        val repeated = "A light swept the cliffs."
+        val book = runBlocking {
+            books.import {
+                demoEpub(
+                    UUID.randomUUID().toString(), "The cliff path", "Folio",
+                    listOf("Front matter" to emptyList(), "The lighthouse" to (
+                        listOf(repeated) + List(70) {
+                            "Waves broke below the path as the keeper made his way toward the tower."
+                        } + repeated
+                    )),
+                    listOf("THE CLIFF PATH"), "#51445F", "#17182C",
+                ).inputStream()
+            }
+        }
+        val saved = BookPosition(chapter = 0, passage = 71, offsetMs = 1_000)
+        books.save(book, saved)
+        val intent = Intent(context, EbookReaderActivity::class.java).putExtra("bookId", book.id)
+        ActivityScenario.launch<EbookReaderActivity>(intent).use { scenario ->
+            lateinit var reader: EbookReaderActivity
+            scenario.onActivity { reader = it }
+            waitForPage(reader, "document.title === 'Front matter'")
+            compose.onNodeWithContentDescription("Jump to listening position").performClick()
+            waitForPage(reader, """
+                (() => {
+                    const target = document.querySelectorAll('p')[71];
+                    if (!target) return false;
+                    const bounds = target.getBoundingClientRect();
+                    return bounds.left < innerWidth && bounds.right > 0 &&
+                        bounds.top < innerHeight && bounds.bottom > 0;
+                })()
+            """.trimIndent())
+            assertEquals(saved, books.savedPosition(book.id))
         }
     }
 

@@ -420,6 +420,9 @@ class NarrationService : MediaSessionService() {
         if (book?.id == id) save()
     }
 
+    internal fun listeningPosition(id: String): BookPosition? =
+        book?.takeIf { it.id == id }?.let(::currentPosition)
+
     internal fun captureBookmark(id: String): BookBookmark? {
         val current = book?.takeIf { it.id == id } ?: return null
         val index = currentIndex()

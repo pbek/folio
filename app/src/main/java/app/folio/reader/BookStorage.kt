@@ -89,7 +89,7 @@ internal class BookStorage(private val context: Context) {
                 } catch (_: org.json.JSONException) {
                     null
                 }
-                val bookmark = bookmark(id)
+                val bookmark = savedPosition(id)
                 if (metadata != null) {
                     LibraryBook(id, metadata.optString("title"), metadata.optString("author"), metadata.optInt("chapters"), bookmark)
                 } else {
@@ -107,7 +107,7 @@ internal class BookStorage(private val context: Context) {
             }
         if (prefs.contains("opened:${sampleBook.id}")) {
             epubBooks + LibraryBook(sampleBook.id, sampleBook.title, sampleBook.author,
-                sampleBook.chapters.size, bookmark(sampleBook.id))
+                sampleBook.chapters.size, savedPosition(sampleBook.id))
         } else epubBooks
     }
 
@@ -116,13 +116,13 @@ internal class BookStorage(private val context: Context) {
         prefs.edit().putString("metadata:${book.id}", json.toString()).apply()
     }
 
-    private fun bookmark(id: String): BookPosition? = prefs.getString("position:$id", null)
+    fun savedPosition(id: String): BookPosition? = prefs.getString("position:$id", null)
         ?.split(':')?.takeIf { it.size == 4 }?.let {
             BookPosition(it[0].toIntOrNull() ?: 0, it[1].toIntOrNull() ?: 0,
                 (it[2].toLongOrNull() ?: 0).coerceAtLeast(0), it[3] == "true")
         }
 
-    fun position(book: Book): BookPosition = bookmark(book.id) ?: BookPosition()
+    fun position(book: Book): BookPosition = savedPosition(book.id) ?: BookPosition()
 
     fun bookmarks(book: Book): List<BookBookmark> = savedBookmarks(book).map { it.bookmark }
 
@@ -222,7 +222,7 @@ internal class BookStorage(private val context: Context) {
             if (key.startsWith("voice:")) {
                 val id = key.removePrefix("voice:")
                 edit.remove(key)
-                bookmark(id)?.let { edit.putString("position:$id", it.copy(offsetMs = 0).serialized()) }
+                savedPosition(id)?.let { edit.putString("position:$id", it.copy(offsetMs = 0).serialized()) }
             }
         }
         edit.apply()
