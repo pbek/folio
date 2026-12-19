@@ -43,7 +43,9 @@ val buildSherpa = tasks.register<BuildSherpa>("buildSherpa") {
     // The release shell pins the native toolchain through these inputs.
     inputs.files(rootProject.files("devenv.nix", "devenv.yaml", "devenv.lock"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.cacheIf { cacheSherpa.get() }
+    if (cacheSherpa.get()) {
+        outputs.cacheIf { true }
+    }
 }
 
 androidComponents.onVariants { variant ->
