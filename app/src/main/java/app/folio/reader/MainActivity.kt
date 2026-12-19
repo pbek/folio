@@ -1,5 +1,8 @@
 package app.folio.reader
 
+import android.content.ContentResolver
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -42,13 +45,15 @@ import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val books by lazy { BookStorage(applicationContext) }
+    private var pendingEpub by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingEpub = if (savedInstanceState == null) intent.epubUri()
+        else savedInstanceState.getString("pendingEpub")?.let(Uri::parse)
         val transparent = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(transparent),
@@ -61,12 +66,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.epubUri()?.let { pendingEpub = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("pendingEpub", pendingEpub?.toString())
+    }
+
+    private fun Intent.epubUri(): Uri? = data?.takeIf {
+        action == Intent.ACTION_VIEW &&
+            (it.scheme == ContentResolver.SCHEME_CONTENT || it.scheme == ContentResolver.SCHEME_FILE)
+    }
+
     @Composable
     private fun ListeningScreen() {
         val book by ListeningRoom.book.collectAsState()
         val playback by ListeningRoom.playback.collectAsState()
-        val scope = rememberCoroutineScope()
-        var loading by remember { mutableStateOf(book == null) }
+        val epub = pendingEpub
+        var restoring by remember { mutableStateOf(book == null) }
+        val loading = restoring || epub != null
         var importError by remember { mutableStateOf<String?>(null) }
         var sourcesOpen by rememberSaveable { mutableStateOf(false) }
         var libraryOpen by rememberSaveable { mutableStateOf(false) }
@@ -79,39 +100,45 @@ class MainActivity : ComponentActivity() {
             ListeningRoom.book.value = value
             ListeningRoom.send(this, "open")
         }
-        LaunchedEffect(Unit) {
-            try {
-                if (ListeningRoom.book.value == null) {
-                    val restored = books.restore()
-                    if (restored != null && ListeningRoom.book.value == null) showBook(restored)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                android.util.Log.w("Folio", "Book restore failed", failure)
-                importError = "Couldn't reopen the last book. You can import it again."
-            } finally {
-                loading = false
-            }
-        }
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) scope.launch {
+        LaunchedEffect(epub) {
+            if (epub != null) {
                 sourcesOpen = false
                 libraryOpen = false
-                loading = true
+                readerOpen = false
+                voicesOpen = false
+                menuOpen = false
+                aboutOpen = false
                 importError = null
                 try {
-                    showBook(books.import(uri))
+                    val imported = books.import(epub)
+                    if (pendingEpub == epub) showBook(imported)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
                     android.util.Log.w("Folio", "EPUB import failed", failure)
-                    importError = failure.message?.takeIf { failure is IllegalStateException || failure is IllegalArgumentException }
-                        ?: "Couldn't open this EPUB. Try another DRM-free book."
-                } finally {
-                    loading = false
+                    if (pendingEpub == epub) {
+                        importError = failure.message?.takeIf { failure is IllegalStateException || failure is IllegalArgumentException }
+                            ?: "Couldn't open this EPUB. Try another DRM-free book."
+                    }
                 }
+                if (pendingEpub == epub) pendingEpub = null
+            } else if (restoring) {
+                try {
+                    if (ListeningRoom.book.value == null) {
+                        val restored = books.restore()
+                        if (restored != null && ListeningRoom.book.value == null && pendingEpub == null) showBook(restored)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.w("Folio", "Book restore failed", failure)
+                    if (importError == null) importError = "Couldn't reopen the last book. You can import it again."
+                }
+                restoring = false
             }
+        }
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) pendingEpub = uri
         }
         val open: () -> Unit = { picker.launch(arrayOf("application/epub+zip", "application/octet-stream")) }
         if (sourcesOpen) {

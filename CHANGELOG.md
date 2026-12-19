@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Open DRM-free EPUBs in Folio directly from Android’s **Open with** menu.
 - **Follow audio** keeps the highlighted narration in view as playback moves through long paragraphs. Turn it off to scroll freely.
 
 ## [2026.12.1]

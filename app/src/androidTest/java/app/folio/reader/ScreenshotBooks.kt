@@ -43,7 +43,7 @@ internal suspend fun seedScreenshotLibrary(storage: BookStorage): Book {
 
 private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-private fun demoEpub(id: String, title: String, author: String, chapters: List<Pair<String, List<String>>>,
+internal fun demoEpub(id: String, title: String, author: String, chapters: List<Pair<String, List<String>>>,
     coverTitle: List<String>, sky: String, sea: String): ByteArray {
     val bytes = ByteArrayOutputStream()
     ZipOutputStream(bytes).use { zip ->
