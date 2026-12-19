@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Follow audio** keeps the highlighted narration in view as playback moves through long paragraphs. Turn it off to scroll freely.
+
 ## [2026.12.1]
 
 - Open **About** from the top-right app menu to see the installed version, build type, version code, application ID, and license. **Library** stays visible beside it while you scroll.
