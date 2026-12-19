@@ -49,7 +49,7 @@ internal data class BookBookmark(
     }
 }
 
-internal data class SavedBookmark(val id: String, val bookmark: BookBookmark)
+internal data class SavedBookmark(val id: String, val bookmark: BookBookmark, val createdAt: Long = 0)
 
 internal data class BookmarkReturnPoint(val position: BookPosition, val voiceId: String)
 

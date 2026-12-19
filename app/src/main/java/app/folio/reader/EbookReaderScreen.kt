@@ -54,10 +54,12 @@ internal fun EbookReaderScreen(
     setAppearance: (EbookAppearance) -> Unit,
     dismissLink: () -> Unit,
     openLink: () -> Unit,
+    bookmarks: @Composable (dismiss: () -> Unit) -> Unit,
     pages: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     var panel by rememberSaveable { mutableStateOf<ReaderPanel?>(null) }
+    var showingBookmarks by rememberSaveable { mutableStateOf(false) }
     val entries = remember(contents) { flattenContents(contents) }
     val section = remember(entries, locator) { currentEntry(entries, locator) }
     val progress = locator?.locations?.totalProgression?.coerceIn(0.0, 1.0)
@@ -67,7 +69,7 @@ internal fun EbookReaderScreen(
         maxWidth = if (fullScreen) null else 920,
     ) {
         if (!fullScreen) {
-            FolioTopBar(back = close, title = title) {
+            FolioTopBar(back = close, title = title, compactBack = true) {
                 if (jumpToListening != null) {
                     val label = "Jump to listening position"
                     TooltipBox(
@@ -88,6 +90,7 @@ internal fun EbookReaderScreen(
                         }
                     }
                 }
+                EbookBookmarkButton(ready) { showingBookmarks = true }
                 TextButton(
                     { panel = ReaderPanel.Appearance }, enabled = ready,
                     modifier = Modifier.padding(end = 4.dp).semantics { contentDescription = "Reading appearance" },
@@ -116,11 +119,11 @@ internal fun EbookReaderScreen(
             }
             SnackbarHost(notices, Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp))
             if (fullScreen) {
-                EbookFullScreenButton(
-                    fullScreen = true,
-                    onClick = exitFullScreen,
+                EbookFullScreenActions(
                     modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
                     visible = showFullScreenExit,
+                    bookmarks = { showingBookmarks = true },
+                    exit = exitFullScreen,
                 )
             }
         }
@@ -165,6 +168,7 @@ internal fun EbookReaderScreen(
         }
     }
 
+    if (showingBookmarks && ready) bookmarks { showingBookmarks = false }
     panel?.takeIf { ready }?.let { visible ->
         ModalBottomSheet(onDismissRequest = { panel = null }, containerColor = colors.surfaceContainerHigh) {
             when (visible) {
@@ -188,34 +192,59 @@ internal fun EbookReaderScreen(
     }
 }
 
+@Composable
+private fun EbookFullScreenActions(modifier: Modifier, visible: Boolean, bookmarks: () -> Unit, exit: () -> Unit) {
+    AnimatedVisibility(visible = visible, modifier = modifier, enter = fadeIn(), exit = fadeOut()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            EbookBookmarkButton(enabled = true, onClick = bookmarks)
+            EbookFullScreenButton(fullScreen = true, onClick = exit)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EbookBookmarkButton(enabled: Boolean, onClick: () -> Unit) {
+    val label = "Bookmarks"
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.semantics { contentDescription = label },
+        ) {
+            FolioGlyph(FolioIcon.Bookmark, LocalContentColor.current, Modifier.size(20.dp))
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EbookFullScreenButton(
     fullScreen: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    visible: Boolean = true,
 ) {
     val label = if (fullScreen) "Exit full screen" else "Full screen"
-    AnimatedVisibility(visible = visible, modifier = modifier, enter = fadeIn(), exit = fadeOut()) {
-        TooltipBox(
-            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
-                if (fullScreen) TooltipAnchorPosition.Below else TooltipAnchorPosition.Above,
-            ),
-            tooltip = { PlainTooltip { Text(label) } },
-            state = rememberTooltipState(),
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+            if (fullScreen) TooltipAnchorPosition.Below else TooltipAnchorPosition.Above,
+        ),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.semantics { contentDescription = label },
         ) {
-            FilledTonalIconButton(
-                onClick = onClick,
-                enabled = enabled,
-                modifier = Modifier.semantics { contentDescription = label },
-            ) {
-                FolioGlyph(
-                    if (fullScreen) FolioIcon.ExitFullScreen else FolioIcon.FullScreen,
-                    LocalContentColor.current, Modifier.size(20.dp),
-                )
-            }
+            FolioGlyph(
+                if (fullScreen) FolioIcon.ExitFullScreen else FolioIcon.FullScreen,
+                LocalContentColor.current, Modifier.size(20.dp),
+            )
         }
     }
 }

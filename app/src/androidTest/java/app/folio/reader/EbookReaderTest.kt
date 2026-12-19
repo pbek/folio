@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
@@ -168,6 +169,75 @@ class EbookReaderTest {
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithContentDescription("Full screen").assertExists()
             waitForPage(reader, textIsVisible)
+        }
+    }
+
+    @Test fun ebookAndListeningBookmarksAreAvailableInBothReaders() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val books = BookStorage(context)
+        val book = runBlocking {
+            books.import {
+                demoEpub(
+                    UUID.randomUUID().toString(), "Two shores", "Folio",
+                    listOf("The harbor" to listOf("Boats rested at anchor."),
+                        "The lighthouse" to listOf("A light swept the cliffs.")),
+                    listOf("TWO SHORES"), "#51445F", "#17182C",
+                ).inputStream()
+            }
+        }
+        val listeningNote = "At anchor"
+        val readingNote = "Watch for the lighthouse"
+        books.addBookmark(book, BookBookmark(BookPosition(), heartVoice.id, 1, listeningNote))
+        val intent = Intent(context, EbookReaderActivity::class.java).putExtra("bookId", book.id)
+        fun withReader(block: (EbookReaderActivity) -> Unit) {
+            ActivityScenario.launch<EbookReaderActivity>(intent).use { scenario ->
+                lateinit var reader: EbookReaderActivity
+                scenario.onActivity { reader = it }
+                block(reader)
+            }
+        }
+        val firstPage = "document.body.textContent.includes('Boats rested at anchor.')"
+        val secondPage = "document.body.textContent.includes('A light swept the cliffs.')"
+        withReader { reader ->
+            waitForPage(reader, firstPage)
+            compose.onNodeWithContentDescription("Next page").performClick()
+            waitForPage(reader, secondPage)
+            compose.onNodeWithContentDescription("Bookmarks").performClick()
+            compose.onNodeWithText(listeningNote).assertExists()
+            compose.onNodeWithText("Add bookmark").performClick()
+            compose.onNodeWithText("Note (optional)").performTextInput(readingNote)
+            compose.onNodeWithText("Save bookmark").performClick()
+            compose.onNodeWithText(readingNote).assertExists()
+            compose.waitUntil(timeoutMillis = 10_000) {
+                books.readingLocation(book.id)?.href?.toString()?.endsWith("ch1.xhtml") == true
+            }
+        }
+        withReader { reader ->
+            waitForPage(reader, secondPage)
+            compose.onNodeWithContentDescription("Bookmarks").performClick()
+            compose.onNodeWithText(listeningNote).performClick()
+            waitForPage(reader, firstPage)
+            compose.onNodeWithContentDescription("Bookmarks").performClick()
+            compose.onNodeWithText(readingNote).performClick()
+            waitForPage(reader, secondPage)
+            assertEquals(null, books.savedPosition(book.id))
+        }
+        ListeningRoom.book.value = book
+        ListeningRoom.playback.value = Playback()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.onNodeWithText("Read along").performScrollTo().performClick()
+                compose.onNodeWithText("Bookmarks").performClick()
+                compose.onNodeWithText(readingNote).performClick()
+                compose.waitUntil(timeoutMillis = 10_000) {
+                    books.savedPosition(book.id)?.chapter == 1
+                }
+            }
+        } finally {
+            context.stopService(Intent(context, NarrationService::class.java))
+            compose.waitUntil(timeoutMillis = 5_000) { ListeningRoom.service == null }
+            ListeningRoom.book.value = null
+            ListeningRoom.playback.value = Playback()
         }
     }
 

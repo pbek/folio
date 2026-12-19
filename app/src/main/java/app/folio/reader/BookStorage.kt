@@ -60,6 +60,83 @@ internal class BookStorage(private val context: Context) {
         prefs.edit().putString("readingLocation:$id", locator.toJSON().toString()).apply()
     }
 
+    suspend fun matchNarrationPosition(book: Book, locator: Locator): BookPosition? = withContext(Dispatchers.IO) {
+        try {
+            val publication = openEpubPublication(context, savedEpub(book.id), OfflineEpubClient)
+            try {
+                publication.matchNarrationPosition(book, locator)
+            } finally {
+                publication.close()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("Folio", "Could not match an ebook bookmark to narration", failure)
+            null
+        }
+    }
+
+    private fun ebookBookmarks(id: String): List<EbookBookmark> {
+        val saved = prefs.getString("ebookBookmarks:$id", null) ?: return emptyList()
+        val entries = runCatching { JSONArray(saved) }.getOrNull() ?: return emptyList()
+        return (0 until entries.length()).mapNotNull { index ->
+            val entry = entries.optJSONObject(index) ?: return@mapNotNull null
+            val bookmarkId = entry.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val locator = Locator.fromJSON(entry.optJSONObject("locator")) ?: return@mapNotNull null
+            EbookBookmark(bookmarkId, locator, entry.optString("note"), entry.optLong("createdAt"))
+        }
+    }
+
+    fun hasListeningBookmarks(id: String): Boolean = prefs.getString("bookmarks:$id", null)?.let {
+        runCatching { JSONArray(it).length() > 0 }.getOrDefault(false)
+    } ?: false
+
+    fun sharedBookmarks(id: String, book: Book?): List<SharedBookmark> {
+        val listening = book?.let(::savedBookmarks).orEmpty().map {
+            SharedBookmark(it.id, BookmarkTarget.Listening(it.bookmark), it.bookmark.note, it.createdAt)
+        }
+        val reading = ebookBookmarks(id).map {
+            SharedBookmark(it.id, BookmarkTarget.Reading(it.locator), it.note, it.createdAt)
+        }
+        return (listening + reading).sortedBy { it.createdAt }
+    }
+
+    fun addSharedBookmark(id: String, book: Book?, target: BookmarkTarget, note: String) {
+        when (target) {
+            is BookmarkTarget.Listening -> addBookmark(requireNotNull(book), target.bookmark.copy(note = note))
+            is BookmarkTarget.Reading -> {
+                val entry = EbookBookmark(UUID.randomUUID().toString(), target.locator, note, System.currentTimeMillis())
+                writeEbookBookmarks(id, ebookBookmarks(id) + entry)
+            }
+        }
+    }
+
+    fun updateSharedBookmarkNote(id: String, book: Book?, bookmark: SharedBookmark, note: String) {
+        when (bookmark.target) {
+            is BookmarkTarget.Listening -> updateBookmarkNote(requireNotNull(book), bookmark.id, note)
+            is BookmarkTarget.Reading -> writeEbookBookmarks(id, ebookBookmarks(id).map {
+                if (it.id == bookmark.id) it.copy(note = note) else it
+            })
+        }
+    }
+
+    fun removeSharedBookmark(id: String, book: Book?, bookmark: SharedBookmark) {
+        when (bookmark.target) {
+            is BookmarkTarget.Listening -> removeBookmark(requireNotNull(book), bookmark.id)
+            is BookmarkTarget.Reading -> writeEbookBookmarks(id, ebookBookmarks(id).filterNot { it.id == bookmark.id })
+        }
+    }
+
+    private fun writeEbookBookmarks(id: String, bookmarks: List<EbookBookmark>) {
+        val saved = JSONArray()
+        for (bookmark in bookmarks) {
+            saved.put(JSONObject().put("id", bookmark.id).put("locator", bookmark.locator.toJSON())
+                .put("createdAt", bookmark.createdAt)
+                .put("note", bookmark.note))
+        }
+        prefs.edit().putString("ebookBookmarks:$id", saved.toString()).apply()
+    }
+
     suspend fun clearAudio(id: String) {
         require(id == sampleBook.id || hash.matches(id))
         ListeningRoom.clearAudio(context.applicationContext, id)
@@ -131,7 +208,7 @@ internal class BookStorage(private val context: Context) {
         return List(stored.length()) { index ->
             val entry = stored.getJSONObject(index)
             val id = entry.optString("id").ifEmpty { "legacy:$index" }
-            SavedBookmark(id, BookBookmark.decode(entry, book))
+            SavedBookmark(id, BookBookmark.decode(entry, book), entry.optLong("createdAt"))
         }
     }
 
@@ -143,7 +220,8 @@ internal class BookStorage(private val context: Context) {
     }
 
     fun addBookmark(book: Book, bookmark: BookBookmark) {
-        prefs.edit().putBookmarks(book, savedBookmarks(book) + SavedBookmark(UUID.randomUUID().toString(), bookmark)).apply()
+        val entry = SavedBookmark(UUID.randomUUID().toString(), bookmark, System.currentTimeMillis())
+        prefs.edit().putBookmarks(book, savedBookmarks(book) + entry).apply()
     }
 
     fun updateBookmarkNote(book: Book, id: String, note: String) {
@@ -160,7 +238,7 @@ internal class BookStorage(private val context: Context) {
     private fun SharedPreferences.Editor.putBookmarks(book: Book, bookmarks: List<SavedBookmark>): SharedPreferences.Editor {
         val json = JSONArray()
         // Pin IDs on every write so removing an older entry cannot shift the IDs of legacy bookmarks.
-        for (entry in bookmarks) json.put(entry.bookmark.toJson().put("id", entry.id))
+        for (entry in bookmarks) json.put(entry.bookmark.toJson().put("id", entry.id).put("createdAt", entry.createdAt))
         return putString("bookmarks:${book.id}", json.toString())
     }
 
@@ -265,7 +343,7 @@ internal class BookStorage(private val context: Context) {
             val saved = savedBookmarks(book)
             val seen = saved.mapTo(mutableSetOf()) { it.bookmark }
             val added = progress.bookmarks.filter { seen.add(it) }
-                .map { SavedBookmark(UUID.randomUUID().toString(), it) }
+                .map { SavedBookmark(UUID.randomUUID().toString(), it, System.currentTimeMillis()) }
             edit.putBookmarks(book, saved + added)
         }
         edit.apply()

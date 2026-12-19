@@ -4,6 +4,7 @@
 
 - Open **Read ebook** to browse the original EPUB with its formatting, images, and table of contents. Folio remembers your reading place separately from narration. Tap the headphones button to jump to your listening position without interrupting playback.
 - Use **Full screen** in the ebook page controls to hide the toolbars and Android system bars. Tap the center of the page to reveal the exit button, or use Android Back.
+- Save ebook pages with optional notes. **Bookmarks** shows both ebook and listening bookmarks, so you can jump to a saved spot from either reader.
 - Open DRM-free EPUBs in Folio directly from Android’s **Open with** menu.
 - Resize the home-screen playback widget horizontally or vertically. Narrow layouts make room for the playback controls, and taller layouts show more text.
 - **Follow audio** keeps the highlighted narration in view as playback moves through long paragraphs. Turn it off to scroll freely.

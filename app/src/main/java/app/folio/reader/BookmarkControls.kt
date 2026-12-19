@@ -20,28 +20,31 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.floor
+import kotlinx.coroutines.launch
 
-private data class BookmarkDraft(val bookmark: BookBookmark, val id: String? = null)
+private enum class BookmarkPanel { Add, List }
+private data class BookmarkDraft(val target: BookmarkTarget, val saved: SharedBookmark? = null)
+
+private data class BookmarkDetails(
+    val title: String,
+    val location: String,
+    val note: String,
+    val summary: String = "$title · $location",
+)
+private data class BookmarkListItem(val id: String, val details: BookmarkDetails)
 
 @Composable
 internal fun BookmarkControls(book: Book, books: BookStorage, canReturn: Boolean, onJump: () -> Unit = {}) {
     val context = LocalContext.current
-    var draft by remember(book.id) { mutableStateOf<BookmarkDraft?>(null) }
-    var showBookmarks by remember(book.id) { mutableStateOf(false) }
-    var saved by remember(book.id) { mutableStateOf(emptyList<SavedBookmark>()) }
-    var removing by remember(book.id) { mutableStateOf<SavedBookmark?>(null) }
-    val add = { draft = BookmarkDraft(books.captureBookmark(book)) }
-
+    var panel by remember(book.id) { mutableStateOf<BookmarkPanel?>(null) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BookmarkAction(FolioIcon.BookmarkAdd, "Add bookmark", add)
-        BookmarkAction(FolioIcon.Bookmark, "Bookmarks") {
-            saved = books.savedBookmarks(book)
-            showBookmarks = true
-        }
+        BookmarkAction(FolioIcon.BookmarkAdd, "Add bookmark") { panel = BookmarkPanel.Add }
+        BookmarkAction(FolioIcon.Bookmark, "Bookmarks") { panel = BookmarkPanel.List }
     }
     if (canReturn) {
         TextButton(
@@ -55,34 +58,117 @@ internal fun BookmarkControls(book: Book, books: BookStorage, canReturn: Boolean
         }
     }
 
-    val listState = if (showBookmarks) rememberLazyListState() else null
+    panel?.let { visible ->
+        SharedBookmarkDialog(
+            id = book.id,
+            title = book.title,
+            book = book,
+            books = books,
+            addDirectly = visible == BookmarkPanel.Add,
+            emptyMessage = "Save your listening position to come back to it later.",
+            capture = { BookmarkTarget.Listening(books.captureBookmark(book)) },
+            onDismiss = { panel = null },
+            onOpen = { entry ->
+                when (val target = entry.target) {
+                    is BookmarkTarget.Listening -> {
+                        ListeningRoom.jumpToBookmark(context, book.id, entry.id)
+                        onJump()
+                    }
+                    is BookmarkTarget.Reading -> {
+                        val position = books.matchNarrationPosition(book, target.locator)
+                        if (position == null) {
+                            EbookReaderActivity.open(context, book.id, book.title, target.locator)
+                        } else {
+                            ListeningRoom.jumpToBookmark(context, book.id, book.timeline.index(position))
+                            onJump()
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun SharedBookmarkDialog(
+    id: String,
+    title: String,
+    book: Book?,
+    books: BookStorage,
+    emptyMessage: String,
+    capture: suspend () -> BookmarkTarget?,
+    onDismiss: () -> Unit,
+    onOpen: suspend (SharedBookmark) -> Unit,
+    addDirectly: Boolean = false,
+) {
+    val scope = rememberCoroutineScope()
+    var saved by remember(id, book) { mutableStateOf(books.sharedBookmarks(id, book)) }
+    var draft by remember(id) { mutableStateOf<BookmarkDraft?>(null) }
+    var removing by remember(id) { mutableStateOf<SharedBookmark?>(null) }
+    var opening by remember(id) { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val dismissEditor = {
+        draft = null
+        if (addDirectly) onDismiss()
+    }
+    LaunchedEffect(addDirectly) {
+        if (addDirectly) {
+            val target = capture()
+            if (target == null) onDismiss() else draft = BookmarkDraft(target)
+        }
+    }
     val editor = draft
     val removal = removing
     when {
-        editor != null -> BookmarkEditor(book, editor, onDismiss = { draft = null }) { note ->
-            if (editor.id == null) books.addBookmark(book, editor.bookmark.copy(note = note))
-            else books.updateBookmarkNote(book, editor.id, note)
-            if (showBookmarks) saved = books.savedBookmarks(book)
-            draft = null
+        opening -> FolioDialog(
+            onDismiss = onDismiss,
+            title = "Opening bookmark",
+            icon = FolioIcon.Bookmark,
+            text = { FolioNotice("Finding the saved position…") },
+            confirmButton = {},
+            dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        )
+        editor != null -> BookmarkEditor(
+            editor.target.details(book, editor.saved?.note.orEmpty()),
+            editor.saved?.id,
+            if (editor.target is BookmarkTarget.Listening) "Listening location" else "Reading location",
+            onDismiss = dismissEditor,
+        ) { note ->
+            if (editor.saved == null) books.addSharedBookmark(id, book, editor.target, note)
+            else books.updateSharedBookmarkNote(id, book, editor.saved, note)
+            saved = books.sharedBookmarks(id, book)
+            dismissEditor()
         }
-        removal != null -> RemoveBookmarkDialog(book, removal.bookmark, onDismiss = { removing = null }) {
-            books.removeBookmark(book, removal.id)
-            saved = books.savedBookmarks(book)
+        removal != null -> RemoveBookmarkDialog(removal.target.details(book, removal.note), onDismiss = { removing = null }) {
+            books.removeSharedBookmark(id, book, removal)
+            saved = books.sharedBookmarks(id, book)
             removing = null
         }
-        listState != null -> BookmarkList(
-            book = book,
-            saved = saved,
+        !addDirectly -> BookmarkList(
+            title = title,
+            saved = saved.map { BookmarkListItem(it.id, it.target.details(book, it.note)) },
             state = listState,
-            onDismiss = { showBookmarks = false },
-            onAdd = add,
-            onOpen = {
-                ListeningRoom.jumpToBookmark(context, book.id, it.id)
-                showBookmarks = false
-                onJump()
+            emptyMessage = emptyMessage,
+            onDismiss = onDismiss,
+            onAdd = { scope.launch { capture()?.let { draft = BookmarkDraft(it) } } },
+            onOpen = { id ->
+                val entry = saved.firstOrNull { it.id == id }
+                if (entry != null && !opening) {
+                    opening = true
+                    scope.launch {
+                        try {
+                            onOpen(entry)
+                            onDismiss()
+                        } finally {
+                            opening = false
+                        }
+                    }
+                }
             },
-            onEdit = { draft = BookmarkDraft(it.bookmark, it.id) },
-            onRemove = { removing = it },
+            onEdit = { id ->
+                saved.firstOrNull { it.id == id }?.let { draft = BookmarkDraft(it.target, it) }
+            },
+            onRemove = { id -> removing = saved.firstOrNull { it.id == id } },
         )
     }
 }
@@ -95,10 +181,16 @@ private fun BookmarkAction(icon: FolioIcon, label: String, onClick: () -> Unit) 
 }
 
 @Composable
-private fun BookmarkEditor(book: Book, draft: BookmarkDraft, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun BookmarkEditor(
+    details: BookmarkDetails,
+    bookmarkId: String?,
+    locationLabel: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    val editing = draft.id != null
-    var note by rememberSaveable(draft.id) { mutableStateOf(draft.bookmark.note) }
+    val editing = bookmarkId != null
+    var note by rememberSaveable(bookmarkId) { mutableStateOf(details.note) }
     FolioDialog(
         onDismiss = onDismiss,
         title = if (editing) "Edit bookmark" else "Add bookmark",
@@ -107,10 +199,10 @@ private fun BookmarkEditor(book: Book, draft: BookmarkDraft, onDismiss: () -> Un
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 FolioInset(accent = colors.primary) {
                     Text(
-                        "Listening location", color = colors.primary,
+                        locationLabel, color = colors.primary,
                         style = MaterialTheme.typography.labelSmall,
                     )
-                    BookmarkLocation(book, draft.bookmark)
+                    BookmarkLocation(details)
                 }
                 OutlinedTextField(
                     value = note,
@@ -141,14 +233,15 @@ private fun BookmarkEditor(book: Book, draft: BookmarkDraft, onDismiss: () -> Un
 
 @Composable
 private fun BookmarkList(
-    book: Book,
-    saved: List<SavedBookmark>,
+    title: String,
+    saved: List<BookmarkListItem>,
     state: LazyListState,
+    emptyMessage: String,
     onDismiss: () -> Unit,
     onAdd: () -> Unit,
-    onOpen: (SavedBookmark) -> Unit,
-    onEdit: (SavedBookmark) -> Unit,
-    onRemove: (SavedBookmark) -> Unit,
+    onOpen: (String) -> Unit,
+    onEdit: (String) -> Unit,
+    onRemove: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     FolioDialog(
@@ -159,7 +252,7 @@ private fun BookmarkList(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        book.title, color = colors.onSurface, style = MaterialTheme.typography.titleSmall,
+                        title, color = colors.onSurface, style = MaterialTheme.typography.titleSmall,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     if (saved.isNotEmpty()) {
@@ -174,7 +267,7 @@ private fun BookmarkList(
                     FolioInset {
                         Text("No bookmarks yet", color = colors.onSurface, style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "Save your listening position to come back to it later.",
+                            emptyMessage,
                             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -184,7 +277,7 @@ private fun BookmarkList(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(saved.asReversed(), key = { it.id }) { entry ->
-                            BookmarkRow(book, entry.bookmark, { onOpen(entry) }, { onEdit(entry) }, { onRemove(entry) })
+                            BookmarkRow(entry.details, { onOpen(entry.id) }, { onEdit(entry.id) }, { onRemove(entry.id) })
                         }
                     }
                 }
@@ -196,7 +289,7 @@ private fun BookmarkList(
 }
 
 @Composable
-private fun BookmarkRow(book: Book, bookmark: BookBookmark, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
+private fun BookmarkRow(details: BookmarkDetails, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var menuOpen by remember { mutableStateOf(false) }
     Surface(shape = MaterialTheme.shapes.small, color = colors.surfaceContainerLow) {
@@ -207,16 +300,16 @@ private fun BookmarkRow(book: Book, bookmark: BookBookmark, onOpen: () -> Unit, 
                     .padding(start = 14.dp, top = 12.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                BookmarkLocation(book, bookmark)
-                if (bookmark.note.isNotBlank()) {
+                BookmarkLocation(details)
+                if (details.note.isNotBlank()) {
                     Text(
-                        bookmark.note, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                        details.note, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                         maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             Box {
-                val description = bookmark.note.ifBlank { bookmark.label(book) }.take(80)
+                val description = details.note.ifBlank { details.summary }.take(80)
                 IconButton({ menuOpen = true }, modifier = Modifier.semantics {
                     contentDescription = "Options for $description"
                 }) {
@@ -243,7 +336,7 @@ private fun BookmarkRow(book: Book, bookmark: BookBookmark, onOpen: () -> Unit, 
 }
 
 @Composable
-private fun RemoveBookmarkDialog(book: Book, bookmark: BookBookmark, onDismiss: () -> Unit, onRemove: () -> Unit) {
+private fun RemoveBookmarkDialog(details: BookmarkDetails, onDismiss: () -> Unit, onRemove: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     FolioDialog(
         onDismiss = onDismiss,
@@ -254,12 +347,12 @@ private fun RemoveBookmarkDialog(book: Book, bookmark: BookBookmark, onDismiss: 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FolioInset {
                     Text(
-                        bookmark.label(book), color = colors.onSurface,
+                        details.summary, color = colors.onSurface,
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    if (bookmark.note.isNotBlank()) {
+                    if (details.note.isNotBlank()) {
                         Text(
-                            bookmark.note, color = colors.onSurfaceVariant,
+                            details.note, color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -280,14 +373,28 @@ private fun RemoveBookmarkDialog(book: Book, bookmark: BookBookmark, onDismiss: 
 }
 
 @Composable
-private fun BookmarkLocation(book: Book, bookmark: BookBookmark) {
+private fun BookmarkLocation(details: BookmarkDetails) {
     val colors = MaterialTheme.colorScheme
     Text(
-        "Chapter ${bookmark.position.chapter + 1} · ${bookmark.location}", color = colors.primary,
+        details.location, color = colors.primary,
         style = MaterialTheme.typography.labelMedium,
     )
     Text(
-        book.chapters[bookmark.position.chapter].title, color = colors.onSurface,
+        details.title, color = colors.onSurface,
         style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+private fun BookmarkTarget.details(book: Book?, note: String): BookmarkDetails = when (this) {
+    is BookmarkTarget.Listening -> {
+        val source = requireNotNull(book)
+        val chapter = bookmark.position.chapter
+        BookmarkDetails(source.chapters[chapter].title, "Chapter ${chapter + 1} · ${bookmark.location}",
+            note, bookmark.label(source))
+    }
+    is BookmarkTarget.Reading -> BookmarkDetails(
+        locator.title.orEmpty().ifBlank { "Ebook page" },
+        locator.locations.totalProgression?.let { "${floor(it * 100).toInt()}% through the ebook" } ?: "Ebook",
+        note,
     )
 }

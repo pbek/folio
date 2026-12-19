@@ -64,3 +64,23 @@ internal suspend fun Publication.listeningLocation(position: BookPosition, sourc
     }
     return null
 }
+
+internal suspend fun Publication.matchNarrationPosition(book: Book, locator: Locator): BookPosition? {
+    val chapter = book.chapters.indexOfFirst { it.source?.url()?.removeFragment() == locator.href.removeFragment() }
+    val source = book.chapters.getOrNull(chapter)?.source ?: return null
+    val body = narrationBody(source) ?: return null
+    val selector = locator.locations["cssSelector"] as? String
+    val selected = selector?.let { runCatching { body.ownerDocument()?.selectFirst(it) }.getOrNull() }
+    body.ignoredNarrationElements().remove()
+    val paragraphs = body.narrationParagraphs()
+    val ancestors = generateSequence(selected) { it.parent() }.toSet()
+    val target = paragraphs.lastOrNull { it in ancestors } ?: run {
+        val quote = locator.text.highlight?.let(::normalizeNarrationText)?.takeIf { it.isNotBlank() } ?: return null
+        paragraphs.singleOrNull { normalizeNarrationText(it.text()) == quote } ?: return null
+    }
+
+    val passages = narrationPassages(target.text())
+    if (passages.isEmpty()) return null
+    val index = paragraphs.takeWhile { it !== target }.sumOf { narrationPassages(it.text()).size }
+    return BookPosition(chapter, index)
+}

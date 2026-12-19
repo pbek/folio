@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
@@ -39,6 +40,7 @@ import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.navigator.util.DirectionalNavigationAdapter
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Layout
+import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.isRestricted
 import org.readium.r2.shared.util.AbsoluteUrl
@@ -62,6 +64,7 @@ class EbookReaderActivity : FragmentActivity() {
     private val notices = SnackbarHostState()
     private var fullScreen by mutableStateOf(false)
     private var showFullScreenExit by mutableStateOf(false)
+    private var requestedLocation: Locator? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // A restored Fragment cannot render until its publication is reopened from disk.
@@ -75,6 +78,9 @@ class EbookReaderActivity : FragmentActivity() {
             finish()
             return
         }
+        val savedLocation = if (savedInstanceState == null) intent.getStringExtra(OPEN_BOOKMARK)
+        else savedInstanceState.getString(OPEN_BOOKMARK)
+        requestedLocation = savedLocation?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -90,6 +96,7 @@ class EbookReaderActivity : FragmentActivity() {
                 val opened = publication
                 val pages = navigator
                 val locator = pages?.currentLocator?.collectAsState()?.value
+                val title = opened?.metadata?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle
                 val listeningBook by ListeningRoom.book.collectAsState()
                 val canJumpToListening = listeningBook?.id == bookId || books.savedPosition(bookId) != null
                 val accessibility = LocalAccessibilityManager.current
@@ -101,7 +108,7 @@ class EbookReaderActivity : FragmentActivity() {
                     }
                 }
                 EbookReaderScreen(
-                    title = opened?.metadata?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle,
+                    title = title,
                     contents = opened?.let { it.tableOfContents.ifEmpty { it.readingOrder } }.orEmpty(),
                     locator = locator,
                     ready = pages != null,
@@ -124,6 +131,9 @@ class EbookReaderActivity : FragmentActivity() {
                     setAppearance = ::updateAppearance,
                     dismissLink = { externalLink = null },
                     openLink = ::openExternalLink,
+                    bookmarks = { dismiss ->
+                        EbookBookmarks(bookId, title, listeningBook?.takeIf { it.id == bookId }, dismiss)
+                    },
                 ) {
                     if (opened != null && error == null) {
                         val container = remember { FragmentContainerView(this).apply { id = R.id.ebook_pages } }
@@ -156,8 +166,94 @@ class EbookReaderActivity : FragmentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(FULL_SCREEN, fullScreen)
+        requestedLocation?.let { outState.putString(OPEN_BOOKMARK, it.toJSON().toString()) }
         super.onSaveInstanceState(outState)
     }
+
+    @Composable
+    private fun EbookBookmarks(bookId: String, title: String, active: Book?, dismiss: () -> Unit) {
+        var book by remember(bookId) { mutableStateOf(active) }
+        var loading by remember(bookId) { mutableStateOf(active == null && books.hasListeningBookmarks(bookId)) }
+        LaunchedEffect(bookId) {
+            if (loading) {
+                try {
+                    book = books.openSaved(bookId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    Log.w("Folio", "Could not load listening bookmarks for the ebook", failure)
+                    lifecycleScope.launch { notices.showSnackbar("Couldn’t load the listening bookmarks for this ebook.") }
+                } finally {
+                    loading = false
+                }
+            }
+        }
+        if (loading) {
+            FolioDialog(
+                onDismiss = dismiss,
+                title = "Bookmarks",
+                icon = FolioIcon.Bookmark,
+                text = { FolioNotice("Loading bookmarks…") },
+                confirmButton = {},
+            )
+        } else {
+            SharedBookmarkDialog(
+                id = bookId,
+                title = title,
+                book = book,
+                books = books,
+                emptyMessage = "Save your reading position to come back to it later.",
+                capture = { captureReadingBookmark()?.let { BookmarkTarget.Reading(it) } },
+                onDismiss = dismiss,
+                onOpen = { openBookmark(it, book) },
+            )
+        }
+    }
+
+    private suspend fun captureReadingBookmark(): Locator? {
+        val pages = navigator ?: return null
+        val position = pages.currentLocator.value
+        val anchor = try {
+            pages.firstVisibleElementLocator()?.takeIf { it.href == position.href }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w("Folio", "Could not anchor the ebook bookmark to the visible text", failure)
+            null
+        } ?: return position
+        return position.copy(
+            locations = position.locations.copy(otherLocations = position.locations.otherLocations + anchor.locations.otherLocations),
+            text = anchor.text.takeIf { it.highlight.orEmpty().length in 1..500 } ?: position.text,
+        )
+    }
+
+    private suspend fun openBookmark(bookmark: SharedBookmark, book: Book?) {
+        val pages = navigator ?: return
+        val jumped = try {
+            val target = when (val destination = bookmark.target) {
+                is BookmarkTarget.Reading -> destination.locator
+                is BookmarkTarget.Listening -> {
+                    val opened = publication ?: return
+                    listeningLocator(opened, destination.bookmark.position, book)
+                }
+            }
+            target != null && lifecycle.withResumed { pages.go(target) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w("Folio", "Could not open the ebook bookmark", failure)
+            false
+        }
+        if (!jumped) {
+            lifecycleScope.launch { notices.showSnackbar("Couldn’t find this bookmark in the ebook.") }
+        }
+    }
+
+    private suspend fun listeningLocator(book: Publication, position: BookPosition, listeningBook: Book?): Locator? =
+        withContext(Dispatchers.IO) {
+            val source = listeningBook?.chapters?.getOrNull(position.chapter)?.source
+            book.listeningLocation(position, source)
+        }
 
     private fun updateFullScreen(enabled: Boolean) {
         fullScreen = enabled
@@ -182,11 +278,10 @@ class EbookReaderActivity : FragmentActivity() {
         val listeningBook = ListeningRoom.book.value?.takeIf { it.id == bookId }
         val position = ListeningRoom.service?.listeningPosition(bookId) ?: books.savedPosition(bookId)
             ?: BookPosition().takeIf { listeningBook != null } ?: return
-        val chapter = listeningBook?.chapters?.getOrNull(position.chapter)
         jumpingToListening = true
         lifecycleScope.launch {
             val jumped = try {
-                val target = withContext(Dispatchers.IO) { book.listeningLocation(position, chapter?.source) }
+                val target = listeningLocator(book, position, listeningBook)
                 target != null && lifecycle.withResumed { pages.go(target) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -204,7 +299,7 @@ class EbookReaderActivity : FragmentActivity() {
         if (navigator != null) return
         try {
             val factory = EpubNavigatorFactory(book).createFragmentFactory(
-                initialLocator = books.readingLocation(bookId),
+                initialLocator = requestedLocation ?: books.readingLocation(bookId),
                 initialPreferences = appearance.toPreferences(),
                 configuration = EpubNavigatorFragment.Configuration(shouldApplyInsetsPadding = false),
                 listener = object : EpubNavigatorFragment.Listener {
@@ -226,6 +321,7 @@ class EbookReaderActivity : FragmentActivity() {
             })
             pages.addInputListener(DirectionalNavigationAdapter(pages, animatedTransition = true))
             navigator = pages
+            requestedLocation = null
             lifecycleScope.launch {
                 pages.currentLocator.collect { books.saveReadingLocation(bookId, it) }
             }
@@ -268,11 +364,13 @@ class EbookReaderActivity : FragmentActivity() {
         private const val BOOK_TITLE = "title"
         private const val PAGES_TAG = "ebookPages"
         private const val FULL_SCREEN = "fullScreen"
+        private const val OPEN_BOOKMARK = "ebookBookmark"
 
-        internal fun open(context: Context, bookId: String, title: String) {
+        internal fun open(context: Context, bookId: String, title: String, locator: Locator? = null) {
             context.startActivity(Intent(context, EbookReaderActivity::class.java)
                 .putExtra(BOOK_ID, bookId)
-                .putExtra(BOOK_TITLE, title))
+                .putExtra(BOOK_TITLE, title)
+                .putExtra(OPEN_BOOKMARK, locator?.toJSON()?.toString()))
         }
     }
 }
@@ -282,7 +380,7 @@ internal data class EbookAppearance(val theme: Theme = Theme.SEPIA, val textSize
     fun toPreferences() = EpubPreferences(theme = theme, fontSize = textSize / 100.0, scroll = false)
 }
 
-private object OfflineEpubClient : HttpClient {
+internal object OfflineEpubClient : HttpClient {
     override suspend fun stream(request: HttpRequest): HttpTry<HttpStreamResponse> =
         Try.failure(HttpError.IO(IOException("Remote EPUB resources are unavailable in the offline reader.")))
 }

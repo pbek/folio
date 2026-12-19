@@ -54,6 +54,7 @@ internal fun FolioTopBar(
     backLabel: String = "Back",
     backEnabled: Boolean = true,
     title: String? = null,
+    compactBack: Boolean = false,
     action: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -61,8 +62,14 @@ internal fun FolioTopBar(
         modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = FolioGutter - 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(back, enabled = backEnabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-            FolioButtonLabel(backLabel, FolioIcon.Back, iconSize = 17)
+        if (compactBack) {
+            IconButton(back, enabled = backEnabled) {
+                FolioGlyph(FolioIcon.Back, LocalContentColor.current, Modifier.size(20.dp), label = backLabel)
+            }
+        } else {
+            TextButton(back, enabled = backEnabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                FolioButtonLabel(backLabel, FolioIcon.Back, iconSize = 17)
+            }
         }
         if (title == null) {
             Spacer(Modifier.weight(1f))
