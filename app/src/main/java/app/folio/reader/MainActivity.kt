@@ -253,6 +253,9 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     BookPlayer(current, playback, books, read = { readerOpen = true }, voices = { voicesOpen = true },
+                        readEbook = if (current.id == sampleBook.id) null else {
+                            { EbookReaderActivity.open(this@MainActivity, current.id, current.title) }
+                        },
                         send = { action, index -> ListeningRoom.send(this@MainActivity, action, index) })
                 }
                 importError?.let { FolioNotice(it, Modifier.padding(top = 14.dp)) }
@@ -270,7 +273,15 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: () -> Unit, voices: () -> Unit, send: (String, Int) -> Unit) {
+private fun BookPlayer(
+    book: Book,
+    state: Playback,
+    books: BookStorage,
+    read: () -> Unit,
+    voices: () -> Unit,
+    readEbook: (() -> Unit)?,
+    send: (String, Int) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val chapterIndex = state.chapter.coerceIn(book.chapters.indices)
     val chapter = book.chapters[chapterIndex]
@@ -400,6 +411,15 @@ private fun BookPlayer(book: Book, state: Playback, books: BookStorage, read: ()
     state.error?.let { FolioNotice(it, Modifier.padding(top = 14.dp)) }
     FolioOutlinedButton(read, Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp)) {
         FolioButtonLabel("Read along", FolioIcon.Book, iconSize = 18)
+    }
+    if (readEbook != null) {
+        FilledTonalButton(
+            readEbook,
+            Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
+            shape = CircleShape,
+        ) {
+            FolioButtonLabel("Read ebook", FolioIcon.Books, iconSize = 18)
+        }
     }
     key(book.id) { BookmarkControls(book, books, state.canReturnFromBookmark) }
     BookListeningProgress(bookTime, Modifier.fillMaxWidth().padding(top = 18.dp))

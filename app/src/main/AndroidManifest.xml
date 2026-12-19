@@ -26,6 +26,7 @@
                 <data android:mimeType="application/epub+zip" />
             </intent-filter>
         </activity>
+        <activity android:name=".EbookReaderActivity" android:exported="false" />
         <service android:name=".NarrationService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />

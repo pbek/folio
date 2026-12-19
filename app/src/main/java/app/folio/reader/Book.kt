@@ -11,12 +11,14 @@ import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.coverFitting
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.format.Specification
 import org.readium.r2.shared.util.getOrElse
 import org.readium.r2.shared.util.http.DefaultHttpClient
+import org.readium.r2.shared.util.http.HttpClient
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.epub.EpubParser
 
@@ -93,20 +95,26 @@ internal data class Chapter(val title: String, val passages: List<Passage>) {
 }
 internal data class Passage(val text: String, val pauseMs: Int, val endsParagraph: Boolean = true)
 
-internal suspend fun openBook(context: Context, uri: Uri, id: String): Book = withContext(Dispatchers.IO) {
-    val client = DefaultHttpClient()
+internal suspend fun openEpubPublication(
+    context: Context,
+    uri: Uri,
+    client: HttpClient = DefaultHttpClient(),
+): Publication {
     val retriever = AssetRetriever(context.contentResolver, client)
     val url = AbsoluteUrl(uri.toString()) ?: error("This file could not be opened.")
     val asset = retriever.retrieve(url).getOrElse { error("This file could not be read.") }
-    if (!asset.format.conformsTo(Specification.Epub)) {
+    try {
+        check(asset.format.conformsTo(Specification.Epub)) { "Choose a DRM-free EPUB file." }
+        return PublicationOpener(EpubParser(client)).open(asset, allowUserInteraction = false)
+            .getOrElse { error("This EPUB could not be opened. Check that it is DRM-free.") }
+    } catch (failure: Exception) {
         asset.close()
-        error("Choose a DRM-free EPUB file.")
+        throw failure
     }
-    val publication = PublicationOpener(EpubParser(client)).open(asset, allowUserInteraction = false)
-        .getOrElse {
-            asset.close()
-            error("This EPUB could not be opened. Check that it is DRM-free.")
-        }
+}
+
+internal suspend fun openBook(context: Context, uri: Uri, id: String): Book = withContext(Dispatchers.IO) {
+    val publication = openEpubPublication(context, uri)
     try {
         val titles = mutableMapOf<String, String>()
         fun collect(links: List<Link>) {

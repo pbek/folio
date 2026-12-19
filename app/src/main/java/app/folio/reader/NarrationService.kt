@@ -380,10 +380,8 @@ class NarrationService : MediaSessionService() {
     // foreground while the first WAV is being generated or the local playlist runs dry.
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) = Unit
 
-    override fun isPlaybackOngoing(): Boolean = notifications.foreground
-
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!isPlaybackOngoing()) stopSelf()
+        if (!notifications.foreground) stopSelf()
     }
 
     private fun resetPlayer(index: Int, offset: Long, finished: Boolean) {

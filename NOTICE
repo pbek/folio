@@ -56,3 +56,9 @@ https://github.com/microsoft/onnxruntime/tree/v1.28.0
 Supertonic 3 is not bundled. The optional download is licensed separately
 under the Supertonic 3 OpenRAIL-M license:
 https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE
+
+Bundled EPUB components
+
+Readium Kotlin Toolkit 3.2.0 is licensed under BSD-3-Clause. Its license
+is included as assets/licenses/readium-LICENSE.
+https://github.com/readium/kotlin-toolkit/tree/3.2.0

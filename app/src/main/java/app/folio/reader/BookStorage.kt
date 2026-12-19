@@ -16,6 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.readium.r2.shared.publication.Locator
 
 internal data class LibraryBook(
     val id: String,
@@ -42,8 +43,21 @@ internal class BookStorage(private val context: Context) {
 
     suspend fun openSaved(id: String): Book = withContext(Dispatchers.IO) {
         if (id == sampleBook.id) return@withContext sampleBook
+        openBook(context, savedEpub(id), id).also(::index)
+    }
+
+    fun savedEpub(id: String): Uri {
         require(hash.matches(id))
-        openBook(context, Uri.fromFile(File(folder, "$id.epub")), id).also(::index)
+        return Uri.fromFile(File(folder, "$id.epub"))
+    }
+
+    fun readingLocation(id: String): Locator? {
+        val saved = prefs.getString("readingLocation:$id", null) ?: return null
+        return runCatching { Locator.fromJSON(JSONObject(saved)) }.getOrNull()
+    }
+
+    fun saveReadingLocation(id: String, locator: Locator) {
+        prefs.edit().putString("readingLocation:$id", locator.toJSON().toString()).apply()
     }
 
     suspend fun clearAudio(id: String) {

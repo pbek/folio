@@ -44,7 +44,8 @@ internal fun LibraryScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
+    val context = LocalContext.current
+    val clipboard = context.getSystemService(ClipboardManager::class.java)
     val snackbar = remember { SnackbarHostState() }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     val busy = opening != null || clearing || transferring || pasteEntry != null || pendingImport != null
@@ -322,6 +323,17 @@ internal fun LibraryScreen(
                                     shape = MaterialTheme.shapes.medium,
                                     containerColor = colors.surfaceContainerHigh,
                                 ) {
+                                    if (entry.id != sampleBook.id) {
+                                        DropdownMenuItem(
+                                            text = { Text("Read ebook") },
+                                            leadingIcon = { FolioGlyph(FolioIcon.Book, colors.onSurfaceVariant, Modifier.size(19.dp)) },
+                                            enabled = entry.chapters > 0,
+                                            onClick = {
+                                                expanded = false
+                                                EbookReaderActivity.open(context, entry.id, entry.title)
+                                            },
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text("Copy progress to clipboard") },
                                         leadingIcon = { FolioGlyph(FolioIcon.Clipboard, colors.onSurfaceVariant, Modifier.size(19.dp)) },
