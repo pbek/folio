@@ -21,14 +21,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-      - uses: cachix/install-nix-action@v32.1.1
-      - uses: cachix/cachix-action@v18
-        with:
-          name: devenv
-          skipPush: true
-      - name: Install devenv
-        run: nix profile add nixpkgs#devenv
-      - uses: gradle/actions/setup-gradle@v6.5.0
+      - uses: ./.github/actions/setup-build
 
       - name: Check and build release APK
         run: |
@@ -41,14 +34,14 @@ jobs:
           export ORG_GRADLE_PROJECT_folioVersionCode=$((VERSION_CODE - 100000 + GITHUB_RUN_NUMBER))
           export ORG_GRADLE_PROJECT_folioVersionName="$VERSION_NAME.$GITHUB_RUN_NUMBER"
           echo "CONTINUOUS_VERSION=$ORG_GRADLE_PROJECT_folioVersionName" >> "$GITHUB_ENV"
-          devenv shell -- just check-release
+          devenv shell --profile release -- just check-release
 
       - name: Sign and verify release APK
         env:
           FOLIO_KEYSTORE_BASE64: ${{ secrets.FOLIO_KEYSTORE_BASE64 }}
           FOLIO_KEY_PASSWORD: ${{ secrets.FOLIO_KEY_PASSWORD }}
         run: |
-          devenv shell -- bash -euo pipefail -s <<'BASH'
+          devenv shell --profile release -- bash -euo pipefail -s <<'BASH'
           : "${FOLIO_KEYSTORE_BASE64:?Configure the Folio signing keystore secret}"
           : "${FOLIO_KEY_PASSWORD:?Configure the Folio signing password secret}"
           umask 077

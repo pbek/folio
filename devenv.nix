@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 {
   languages.java = {
     enable = true;
@@ -19,6 +19,17 @@
       version = [ "28.2.13676358" ];
     };
     sources.enable = true;
+  };
+  profiles.release.module = {
+    android = {
+      platforms.version = lib.mkForce [ "37.1" ];
+      buildTools.version = lib.mkForce [ "36.0.0" ];
+      emulator.enable = lib.mkForce false;
+      systemImages.enable = lib.mkForce false;
+      googleAPIs.enable = lib.mkForce false;
+      sources.enable = lib.mkForce false;
+    };
+    env.ORG_GRADLE_PROJECT_folioCacheSherpa = "true";
   };
   packages = [
     pkgs.apksigcopier

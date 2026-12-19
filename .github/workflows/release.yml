@@ -71,17 +71,10 @@ jobs:
             echo "RELEASE_TAG=$tag"
             echo "RELEASE_APK=Folio-$VERSION_NAME.apk"
           } >> "$GITHUB_ENV"
-      - uses: cachix/install-nix-action@v32.1.1
-      - uses: cachix/cachix-action@v18
-        with:
-          name: devenv
-          skipPush: true
-      - name: Install devenv
-        run: nix profile add nixpkgs#devenv
-      - uses: gradle/actions/setup-gradle@v6.5.0
+      - uses: ./.github/actions/setup-build
       - name: Check and build unsigned APK
         # Use the Maven AAPT2 selected by AGP, as on the F-Droid builder.
-        run: devenv shell -- env -u GRADLE_OPTS just check-fdroid-metadata check-release
+        run: devenv shell --profile release -- env -u GRADLE_OPTS just check-fdroid-metadata check-release
       - name: Sign and verify F-Droid reference APK
         env:
           FOLIO_KEYSTORE_BASE64: ${{ secrets.FOLIO_KEYSTORE_BASE64 }}
@@ -97,16 +90,16 @@ jobs:
 
           apk_dir=app/build/outputs/apk/release
           cp "$apk_dir/app-release-unsigned.apk" "$RUNNER_TEMP/folio-unsigned.apk"
-          FOLIO_KEYSTORE_PATH="$keystore" devenv shell -- env -u GRADLE_OPTS \
+          FOLIO_KEYSTORE_PATH="$keystore" devenv shell --profile release -- env -u GRADLE_OPTS \
             ./gradlew --no-configuration-cache assembleRelease
           unset FOLIO_KEY_PASSWORD
 
           # ANDROID_HOME is set inside the devenv shell.
           # shellcheck disable=SC2016
-          devenv shell -- bash -c \
+          devenv shell --profile release -- bash -c \
             '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$1"' \
             _ "$apk_dir/app-release.apk"
-          devenv shell -- apksigcopier compare --unsigned "$apk_dir/app-release.apk" "$RUNNER_TEMP/folio-unsigned.apk"
+          devenv shell --profile release -- apksigcopier compare --unsigned "$apk_dir/app-release.apk" "$RUNNER_TEMP/folio-unsigned.apk"
           mkdir -p release-files
           cp "$apk_dir/app-release.apk" "release-files/$RELEASE_APK"
           (cd release-files && sha256sum "$RELEASE_APK" > SHA256SUMS)

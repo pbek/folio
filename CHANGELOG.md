@@ -6,6 +6,7 @@
 - Open DRM-free EPUBs in Folio directly from Android’s **Open with** menu.
 - Resize the home-screen playback widget horizontally or vertically. Narrow layouts make room for the playback controls, and taller layouts show more text.
 - **Follow audio** keeps the highlighted narration in view as playback moves through long paragraphs. Turn it off to scroll freely.
+- Release builds reuse the Android toolchain, native narration libraries, and verified Kokoro model download across CI runs.
 
 ## [2026.12.1]
 

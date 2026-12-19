@@ -1,0 +1,30 @@
+name: Set up Android release build
+description: Restore the Android toolchain, Gradle caches, and bundled narrator archive
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@v32.1.1
+    - name: Cache the Nix build environment
+      uses: nix-community/cache-nix-action@v7.0.2
+      with:
+        primary-key: nix-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock', '.github/actions/setup-build/action.yml') }}
+        gc-max-store-size-linux: 6G
+        save: ${{ github.event_name != 'pull_request' }}
+    - uses: cachix/cachix-action@v18
+      with:
+        name: devenv
+        skipPush: true
+    - name: Install devenv
+      shell: bash
+      run: nix profile add nixpkgs#devenv
+    - uses: gradle/actions/setup-gradle@v6.5.0
+      with:
+        cache-read-only: ${{ github.event_name == 'pull_request' }}
+    - name: Cache the bundled narrator archive
+      uses: actions/cache@v6.1.0
+      with:
+        path: ${{ runner.temp }}/folio-narrator
+        key: folio-narrator-${{ hashFiles('scripts/fetch-narrator') }}
+    - name: Set the narrator cache directory
+      shell: bash
+      run: echo "FOLIO_NARRATOR_CACHE_DIR=$RUNNER_TEMP/folio-narrator" >> "$GITHUB_ENV"

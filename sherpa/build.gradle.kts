@@ -30,6 +30,7 @@ dependencies {
 }
 
 val ndk = androidComponents.sdkComponents.ndkDirectory
+val cacheSherpa = providers.gradleProperty("folioCacheSherpa").map(String::toBoolean).orElse(false)
 val buildSherpa = tasks.register<BuildSherpa>("buildSherpa") {
     script.set(rootProject.layout.projectDirectory.file("scripts/build-sherpa"))
     sourceDirectory.set(sherpaSource)
@@ -39,6 +40,10 @@ val buildSherpa = tasks.register<BuildSherpa>("buildSherpa") {
     runtimeAar.set(layout.file(onnxRuntime.elements.map { it.single().asFile }))
     kotlinDirectory.set(layout.buildDirectory.dir("sherpa/kotlin"))
     jniDirectory.set(layout.buildDirectory.dir("sherpa/jniLibs"))
+    // The release shell pins the native toolchain through these inputs.
+    inputs.files(rootProject.files("devenv.nix", "devenv.yaml", "devenv.lock"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.cacheIf { cacheSherpa.get() }
 }
 
 androidComponents.onVariants { variant ->
@@ -47,12 +52,12 @@ androidComponents.onVariants { variant ->
 }
 
 abstract class BuildSherpa @Inject constructor(private val execOperations: ExecOperations) : DefaultTask() {
-    @get:InputFile abstract val script: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val script: RegularFileProperty
     @get:Internal abstract val sourceDirectory: DirectoryProperty
-    @get:InputFiles abstract val sources: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
     @get:Internal abstract val ndkDirectory: DirectoryProperty
-    @get:InputFile abstract val ndkProperties: RegularFileProperty
-    @get:InputFile abstract val runtimeAar: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val ndkProperties: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val runtimeAar: RegularFileProperty
     @get:OutputDirectory abstract val kotlinDirectory: DirectoryProperty
     @get:OutputDirectory abstract val jniDirectory: DirectoryProperty
 
