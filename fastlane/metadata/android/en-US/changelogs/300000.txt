@@ -1,0 +1,3 @@
+Read the original EPUB with its formatting, images, and table of contents, or switch to full screen. Folio remembers reading and listening positions separately. Jump to the current listening position, or open ebook and listening bookmarks from either reader.
+
+Open EPUBs directly from Android's Open with menu, resize the playback widget in both directions, and keep the active passage in view with Follow audio. Release APKs now use R8 to shrink app code.

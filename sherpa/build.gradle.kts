@@ -16,7 +16,10 @@ android {
     namespace = "com.k2fsa.sherpa.onnx"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     ndkVersion = providers.gradleProperty("folioNdkVersion").get()
-    defaultConfig { minSdk = 28 }
+    defaultConfig {
+        minSdk = 28
+        consumerProguardFiles("consumer-rules.pro")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

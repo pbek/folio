@@ -1,14 +1,20 @@
 package app.folio.reader
 
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import android.view.View
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.captureToBitmap
@@ -44,12 +50,12 @@ class FolioScreenshotTest {
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 activity.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
                 waitFor(book.title)
-                capture("1.webp")
+                capture("1.png")
 
                 compose.onNodeWithText("Read along").performScrollTo().performClick()
                 waitFor("Follow audio")
                 compose.onNode(hasText(book.chapters[0].passages[1].text, substring = true)).assertIsDisplayed()
-                capture("2.webp")
+                capture("2.png")
 
                 // Follow playback into a different chapter without leaving the reader.
                 compose.runOnIdle { ListeningRoom.playback.value = demoPlayback.copy(chapter = 1, passage = 0) }
@@ -63,11 +69,42 @@ class FolioScreenshotTest {
 
                 compose.onNodeWithText("Library").performClick()
                 waitFor("A Map of Small Hours")
-                capture("3.webp")
+                capture("4.png")
 
                 compose.onNodeWithText("Add books").performClick()
                 waitFor("Calibre-Web")
-                capture("4.webp")
+                capture("5.png")
+            }
+
+            val intent = Intent(context, EbookReaderActivity::class.java).putExtra("bookId", book.id)
+            ActivityScenario.launch<EbookReaderActivity>(intent).use { scenario ->
+                lateinit var reader: EbookReaderActivity
+                scenario.onActivity {
+                    reader = it
+                    reader.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+                val pageHasText = "document.body.textContent.includes('Mara stopped at the end of the pier.')"
+                compose.waitForEbookPage(reader, pageHasText)
+                var framedPageHeight = 0
+                scenario.onActivity { framedPageHeight = it.findViewById<View>(R.id.ebook_pages).height }
+                compose.onNodeWithContentDescription("Full screen").performClick()
+                compose.onNodeWithText("Contents").assertDoesNotExist()
+                compose.waitUntil(timeoutMillis = 10_000) {
+                    var pageExpanded = false
+                    scenario.onActivity {
+                        val insets = ViewCompat.getRootWindowInsets(it.window.decorView)
+                        pageExpanded = it.hasWindowFocus() &&
+                            it.findViewById<View>(R.id.ebook_pages).height > framedPageHeight &&
+                            insets?.isVisible(WindowInsetsCompat.Type.statusBars()) == false &&
+                            !insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+                    }
+                    pageExpanded
+                }
+                compose.waitForEbookPage(reader, pageHasText)
+                compose.waitUntil(timeoutMillis = 10_000) {
+                    compose.onAllNodesWithContentDescription("Exit full screen").fetchSemanticsNodes().isEmpty()
+                }
+                capture("3.png")
             }
         } finally {
             ListeningRoom.book.value = null
@@ -83,11 +120,7 @@ class FolioScreenshotTest {
         compose.waitForIdle()
         onView(isRoot()).perform(captureToBitmap { bitmap ->
             PlatformTestStorageRegistry.getInstance().openOutputFile("folio/$name").use { out ->
-                val format = if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSLESS else {
-                    @Suppress("DEPRECATION")
-                    Bitmap.CompressFormat.WEBP
-                }
-                check(bitmap.compress(format, 100, out))
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
             }
         })
     }

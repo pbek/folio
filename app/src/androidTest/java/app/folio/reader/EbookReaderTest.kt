@@ -2,6 +2,7 @@ package app.folio.reader
 
 import android.content.Intent
 import android.view.View
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -55,7 +56,7 @@ class EbookReaderTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 val reader = openReader()
                 try {
-                    waitForPage(reader, """
+                    compose.waitForEbookPage(reader, """
                         (() => {
                           const image = document.querySelector('img[alt="Harbor illustration"]');
                           const emphasis = document.querySelector('em');
@@ -64,7 +65,7 @@ class EbookReaderTest {
                         })()
                     """.trimIndent())
                     compose.onNodeWithContentDescription("Next page").performClick()
-                    waitForPage(reader, "document.body.textContent.includes('A light swept the cliffs.')")
+                    compose.waitForEbookPage(reader, "document.body.textContent.includes('A light swept the cliffs.')")
                     compose.waitUntil(timeoutMillis = 10_000) {
                         books.readingLocation(book.id)?.href?.toString()?.endsWith("ch1.xhtml") == true
                     }
@@ -74,12 +75,12 @@ class EbookReaderTest {
                 }
                 val reopened = openReader()
                 try {
-                    waitForPage(reopened, "document.body.textContent.includes('A light swept the cliffs.')")
+                    compose.waitForEbookPage(reopened, "document.body.textContent.includes('A light swept the cliffs.')")
                     compose.onNodeWithText("Contents").performClick()
                     compose.onNodeWithText("The harbor").performClick()
-                    waitForPage(reopened, "document.body.textContent.includes('Boats rested at anchor.')")
+                    compose.waitForEbookPage(reopened, "document.body.textContent.includes('Boats rested at anchor.')")
                     compose.onNodeWithContentDescription("Jump to listening position").performClick()
-                    waitForPage(reopened, "document.body.textContent.includes('A light swept the cliffs.')")
+                    compose.waitForEbookPage(reopened, "document.body.textContent.includes('A light swept the cliffs.')")
                     assertEquals(initial, ListeningRoom.playback.value)
                 } finally {
                     instrumentation.runOnMainSync { reopened.finish() }
@@ -114,9 +115,9 @@ class EbookReaderTest {
         ActivityScenario.launch<EbookReaderActivity>(intent).use { scenario ->
             lateinit var reader: EbookReaderActivity
             scenario.onActivity { reader = it }
-            waitForPage(reader, "document.title === 'Front matter'")
+            compose.waitForEbookPage(reader, "document.title === 'Front matter'")
             compose.onNodeWithContentDescription("Jump to listening position").performClick()
-            waitForPage(reader, """
+            compose.waitForEbookPage(reader, """
                 (() => {
                     const target = document.querySelectorAll('p')[71];
                     if (!target) return false;
@@ -148,7 +149,7 @@ class EbookReaderTest {
             var originalHeight = 0
             scenario.onActivity { reader = it }
             val textIsVisible = "document.body.textContent.includes('The tide came in just before dawn.')"
-            waitForPage(reader, textIsVisible)
+            compose.waitForEbookPage(reader, textIsVisible)
             scenario.onActivity {
                 originalPages = it.findViewById(R.id.ebook_pages)
                 originalHeight = originalPages.height
@@ -165,10 +166,10 @@ class EbookReaderTest {
                 }
                 expanded
             }
-            waitForPage(reader, textIsVisible)
+            compose.waitForEbookPage(reader, textIsVisible)
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithContentDescription("Full screen").assertExists()
-            waitForPage(reader, textIsVisible)
+            compose.waitForEbookPage(reader, textIsVisible)
         }
     }
 
@@ -199,9 +200,9 @@ class EbookReaderTest {
         val firstPage = "document.body.textContent.includes('Boats rested at anchor.')"
         val secondPage = "document.body.textContent.includes('A light swept the cliffs.')"
         withReader { reader ->
-            waitForPage(reader, firstPage)
+            compose.waitForEbookPage(reader, firstPage)
             compose.onNodeWithContentDescription("Next page").performClick()
-            waitForPage(reader, secondPage)
+            compose.waitForEbookPage(reader, secondPage)
             compose.onNodeWithContentDescription("Bookmarks").performClick()
             compose.onNodeWithText(listeningNote).assertExists()
             compose.onNodeWithText("Add bookmark").performClick()
@@ -213,13 +214,13 @@ class EbookReaderTest {
             }
         }
         withReader { reader ->
-            waitForPage(reader, secondPage)
+            compose.waitForEbookPage(reader, secondPage)
             compose.onNodeWithContentDescription("Bookmarks").performClick()
             compose.onNodeWithText(listeningNote).performClick()
-            waitForPage(reader, firstPage)
+            compose.waitForEbookPage(reader, firstPage)
             compose.onNodeWithContentDescription("Bookmarks").performClick()
             compose.onNodeWithText(readingNote).performClick()
-            waitForPage(reader, secondPage)
+            compose.waitForEbookPage(reader, secondPage)
             assertEquals(null, books.savedPosition(book.id))
         }
         ListeningRoom.book.value = book
@@ -240,15 +241,16 @@ class EbookReaderTest {
             ListeningRoom.playback.value = Playback()
         }
     }
+}
 
-    private fun waitForPage(activity: EbookReaderActivity, condition: String) {
-        compose.waitUntil(timeoutMillis = 15_000) {
-            runBlocking {
-                withContext(Dispatchers.Main) {
-                    val navigator = activity.supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>()
-                        .firstOrNull()
-                    navigator?.evaluateJavascript(condition) == "true"
-                }
+@OptIn(ExperimentalReadiumApi::class)
+internal fun ComposeTestRule.waitForEbookPage(activity: EbookReaderActivity, condition: String) {
+    waitUntil(timeoutMillis = 15_000) {
+        runBlocking {
+            withContext(Dispatchers.Main) {
+                val navigator = activity.supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>()
+                    .firstOrNull()
+                navigator?.evaluateJavascript(condition) == "true"
             }
         }
     }
