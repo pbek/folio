@@ -18,6 +18,11 @@ cleanup() {
         else
             adb shell settings put system font_scale "$prior_font" || true
         fi
+        if [[ -z $prior_immersive || $prior_immersive == null ]]; then
+            adb shell settings delete secure immersive_mode_confirmations || true
+        else
+            adb shell settings put secure immersive_mode_confirmations "$prior_immersive" || true
+        fi
     fi
 }
 trap cleanup EXIT
@@ -76,11 +81,13 @@ if [[ -z $emulator_pid ]]; then
     prior_size=$(adb shell wm size | tr -d '\r' | sed -n 's/^Override size: //p')
     prior_density=$(adb shell wm density | tr -d '\r' | sed -n 's/^Override density: //p')
     prior_font=$(adb shell settings get system font_scale | tr -d '\r')
+    prior_immersive=$(adb shell settings get secure immersive_mode_confirmations | tr -d '\r')
     restore_display=true
 fi
 adb shell wm size 1080x2400
 adb shell wm density 420
 adb shell settings put system font_scale 1.0
+adb shell settings put secure immersive_mode_confirmations confirmed
 # Reset only the isolated screenshot application, never the development app.
 if adb shell pm path app.folio.reader.screenshots | grep '^package:' >/dev/null; then
     adb shell pm clear app.folio.reader.screenshots
@@ -96,16 +103,16 @@ if [[ ${#captures[@]} -ne 1 ]]; then
     echo "Expected screenshots from one emulator in $output." >&2
     exit 1
 fi
-for index in {1..4}; do
-    file="${captures[0]}/$index.webp"
+for index in {1..5}; do
+    file="${captures[0]}/$index.png"
     test -s "$file"
-    test "$(dd if="$file" bs=1 skip=8 count=4 status=none)" = WEBP
+    cmp -s -n 8 "$file" <(printf '\211PNG\r\n\032\n')
 done
 if [[ ${1:-} == --update ]]; then
     mkdir -p "$destination"
-    for index in {1..4}; do
-        install -m 0644 "${captures[0]}/$index.webp" "$destination/$index.webp"
+    for index in {1..5}; do
+        install -m 0644 "${captures[0]}/$index.png" "$destination/$index.png"
     done
 else
-    printf 'WebP screenshots: %s\n' "${captures[0]}"
+    printf 'PNG screenshots: %s\n' "${captures[0]}"
 fi

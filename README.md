@@ -48,10 +48,10 @@ own library and bookmarks.
 
 ## Screenshots
 
-| Player | Read along | Offline library | Book sources |
-| :---: | :---: | :---: | :---: |
-| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.webp" alt="Audiobook player with cover art" width="170"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.webp" alt="Reader with the narrated passage highlighted" width="170"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.webp" alt="Library with saved listening positions" width="170"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.webp" alt="Source picker with local files and Calibre-Web" width="170"> |
-| Listen and skip between passages. | Follow the highlighted text as it’s narrated. | Pick up each book where you left off. | Open a local EPUB or browse Calibre-Web. |
+| Player | Read along | Full-screen ebook | Offline library | Book sources |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Audiobook player with cover art" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Reader with the narrated passage highlighted" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Full-screen EPUB page with the reader controls hidden" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Library with saved listening positions" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Source picker with local files and Calibre-Web" width="150"> |
+| Listen and skip between passages. | Follow the highlighted text as it’s narrated. | Read the original EPUB page without toolbars. | Pick up each book where you left off. | Open a local EPUB or browse Calibre-Web. |
 
 ## Build and run
 
@@ -177,7 +177,7 @@ Run `devenv shell -- just regenerate-screenshots`. If no emulator is running,
 the recipe starts a headless API 36 emulator and shuts it down when finished.
 Set `ANDROID_SERIAL` to an emulator's serial if more than one is running.
 The instrumented test seeds an isolated screenshot app with fictional EPUBs
-and bookmarks. The recipe copies the WebP captures into the Fastlane store
+and bookmarks. The recipe copies the PNG captures into the Fastlane store
 metadata directory used by the README. To capture without updating tracked
 files, use `just capture-fdroid-screenshots` in the devenv shell.
 
