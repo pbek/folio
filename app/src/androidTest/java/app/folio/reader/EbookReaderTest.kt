@@ -2,6 +2,8 @@ package app.folio.reader
 
 import android.content.Intent
 import android.view.View
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -19,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +57,18 @@ class EbookReaderTest {
         }
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.onNodeWithContentDescription("App menu").performClick()
+                compose.onNodeWithText("Pronunciations").performClick()
+                compose.onNodeWithText("All books").assertIsSelected()
+                compose.onNodeWithText("This book").performClick().assertIsSelected()
+                compose.onNodeWithText(book.title).assertExists()
+                compose.onNodeWithText("Back").performClick()
+
+                val readAlong = compose.onNodeWithText("Read along").performScrollTo().getUnclippedBoundsInRoot()
+                val readEbook = compose.onNodeWithText("Read ebook").getUnclippedBoundsInRoot()
+                assertTrue(readAlong.right <= readEbook.left || readEbook.right <= readAlong.left)
+                assertTrue(readAlong.top < readEbook.bottom && readEbook.top < readAlong.bottom)
+
                 val reader = openReader()
                 try {
                     compose.waitForEbookPage(reader, """

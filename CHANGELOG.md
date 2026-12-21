@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 - Sign in to private Calibre-Web catalogs over HTTPS to browse and download EPUBs.
-- Add and preview custom Kokoro pronunciations for all books or just one book without changing the text you read.
+- Add and preview custom Kokoro pronunciations without changing the text you read. Open **Pronunciations** in the app menu and choose **All books** or **This book**.
+- **Read along** and **Read ebook** sit side by side on the book screen.
 - Copy all-books pronunciations, favorite narrators, and ebook appearance through the clipboard from **Transfer settings** in the app menu. When pasting, choose which categories to restore.
 
 ## [2026.12.2]

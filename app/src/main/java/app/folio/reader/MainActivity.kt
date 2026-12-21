@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
         var libraryOpen by rememberSaveable { mutableStateOf(false) }
         var readerOpen by rememberSaveable { mutableStateOf(false) }
         var voicesOpen by rememberSaveable { mutableStateOf(false) }
-        var pronunciationScope by rememberSaveable { mutableStateOf<String?>(null) }
+        var pronunciationsOpen by rememberSaveable { mutableStateOf(false) }
         var menuOpen by remember { mutableStateOf(false) }
         var aboutOpen by rememberSaveable { mutableStateOf(false) }
         var settingsTransferOpen by rememberSaveable { mutableStateOf(false) }
@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
                 libraryOpen = false
                 readerOpen = false
                 voicesOpen = false
-                pronunciationScope = null
+                pronunciationsOpen = false
                 menuOpen = false
                 aboutOpen = false
                 settingsTransferOpen = false
@@ -170,10 +170,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         val readingBook = book
-        pronunciationScope?.let { scope ->
+        if (pronunciationsOpen) {
             key(readingBook?.id) {
-                PronunciationScreen(readingBook, playback.voice, startWithBook = scope == "book",
-                    close = { pronunciationScope = null })
+                PronunciationScreen(readingBook, playback.voice, close = { pronunciationsOpen = false })
             }
             return
         }
@@ -220,7 +219,7 @@ class MainActivity : ComponentActivity() {
                         DropdownMenuItem(
                             text = { Text("Pronunciations") },
                             leadingIcon = { FolioGlyph(FolioIcon.Speaker, colors.primary, Modifier.size(18.dp)) },
-                            onClick = { menuOpen = false; pronunciationScope = "global" },
+                            onClick = { menuOpen = false; pronunciationsOpen = true },
                         )
                         DropdownMenuItem(
                             text = { Text("Transfer settings") },
@@ -274,7 +273,6 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     BookPlayer(current, playback, books, read = { readerOpen = true }, voices = { voicesOpen = true },
-                        pronunciations = { pronunciationScope = "book" },
                         readEbook = if (current.id == sampleBook.id) null else {
                             { EbookReaderActivity.open(this@MainActivity, current.id, current.title) }
                         },
@@ -302,7 +300,6 @@ private fun BookPlayer(
     books: BookStorage,
     read: () -> Unit,
     voices: () -> Unit,
-    pronunciations: () -> Unit,
     readEbook: (() -> Unit)?,
     send: (String, Int) -> Unit,
 ) {
@@ -433,19 +430,25 @@ private fun BookPlayer(
         }
     }
     state.error?.let { FolioNotice(it, Modifier.padding(top = 14.dp)) }
-    TextButton(onClick = pronunciations, modifier = Modifier.padding(top = 6.dp)) {
-        FolioButtonLabel("Book pronunciations", FolioIcon.Speaker)
-    }
-    FolioOutlinedButton(read, Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp)) {
-        FolioButtonLabel("Read along", FolioIcon.Book, iconSize = 18)
-    }
-    if (readEbook != null) {
-        FilledTonalButton(
-            readEbook,
-            Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
-            shape = CircleShape,
+    Row(
+        Modifier.fillMaxWidth().padding(top = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val buttonPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+        FolioOutlinedButton(
+            read, Modifier.weight(1f).heightIn(min = 52.dp),
+            contentPadding = buttonPadding,
         ) {
-            FolioButtonLabel("Read ebook", FolioIcon.Books, iconSize = 18)
+            FolioButtonLabel("Read along", FolioIcon.Book, iconSize = 18)
+        }
+        if (readEbook != null) {
+            FilledTonalButton(
+                readEbook, Modifier.weight(1f).heightIn(min = 52.dp),
+                shape = CircleShape, contentPadding = buttonPadding,
+            ) {
+                FolioButtonLabel("Read ebook", FolioIcon.Books, iconSize = 18)
+            }
         }
     }
     key(book.id) { BookmarkControls(book, books, state.canReturnFromBookmark) }

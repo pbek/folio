@@ -30,10 +30,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 
 @Composable
-internal fun PronunciationScreen(book: Book?, voice: NarrationVoice, startWithBook: Boolean, close: () -> Unit) {
+internal fun PronunciationScreen(book: Book?, voice: NarrationVoice, close: () -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { PronunciationStore(context) }
-    var thisBook by rememberSaveable { mutableStateOf(startWithBook) }
+    var thisBook by rememberSaveable { mutableStateOf(false) }
     val bookId = book?.id?.takeIf { thisBook }
     var entries by remember(store, bookId) { mutableStateOf(store.entries(bookId)) }
     var editing by rememberSaveable(bookId) { mutableStateOf<String?>(null) }
