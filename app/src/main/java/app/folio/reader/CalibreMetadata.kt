@@ -80,6 +80,20 @@ internal class CalibreMetadata(private val base: URI, private val server: Calibr
         check(field(field.bookId).value == value) { "Calibre-Web didn’t preserve the Folio data after saving." }
     }
 
+    fun markRead(field: Field) {
+        val payload = JSONObject().put("pk", JSONArray().put(field.bookId)).put("value", "True")
+        val response = request("ajax/editbooks/read_status", payload.toString(), "application/json", field.csrf)
+        check(response.code == 200 && runCatching { JSONObject(response.body).optBoolean("success", true) }
+            .getOrDefault(false)) {
+            "Calibre-Web couldn’t mark this book as Read (HTTP ${response.code})."
+        }
+        val detail = request("book/${field.bookId}")
+        check(detail.code == 200 &&
+            Jsoup.parse(detail.body).selectFirst("#have_read_form #have_read_cb[checked]") != null) {
+            "Calibre-Web didn’t confirm that this book was marked as Read."
+        }
+    }
+
     private fun login() {
         val page = request("login")
         check(page.code == 200) { "Calibre-Web’s sign-in page is unavailable (HTTP ${page.code})." }

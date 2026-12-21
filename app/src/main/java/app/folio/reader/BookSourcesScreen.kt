@@ -176,6 +176,7 @@ private fun CalibreServerDialog(
     var httpSignInUrl by rememberSaveable { mutableStateOf(server?.takeIf { it.allowHttpSignIn }?.url) }
     var username by rememberSaveable { mutableStateOf(server?.username.orEmpty()) }
     var sync by rememberSaveable { mutableStateOf(server?.syncColumn != null) }
+    var mirrorReadStatus by rememberSaveable { mutableStateOf(server?.mirrorReadStatus == true) }
     var column by rememberSaveable { mutableStateOf(server?.syncColumn ?: "Folio Data") }
     var password by remember { mutableStateOf("") }
     var error by remember {
@@ -196,6 +197,7 @@ private fun CalibreServerDialog(
             address, account, secret.takeIf(String::isNotEmpty),
             syncColumn = column.trim().takeIf { sync },
             allowHttpSignIn = allowHttpSignIn,
+            mirrorReadStatus = sync && mirrorReadStatus,
         )
         try {
             require(address.isNotEmpty()) { "Enter the Calibre-Web server URL." }
@@ -288,6 +290,14 @@ private fun CalibreServerDialog(
                             singleLine = true,
                             supportingText = { Text("Use the display name for #folio_data. Progress is shared in the Calibre library.") },
                         )
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp)
+                                .toggleable(mirrorReadStatus, role = Role.Switch) { mirrorReadStatus = it },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Mark finished books as Read on Calibre-Web", Modifier.weight(1f))
+                            Switch(mirrorReadStatus, onCheckedChange = null)
+                        }
                     }
                     if (server != null) TextButton(
                         remove, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),

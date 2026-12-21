@@ -184,6 +184,8 @@ internal class CalibreSync(context: Context) {
         val record = read(field)
         val current = record.getJSONObject("book")
         check(current.getString("epub") == epubId) { "The EPUB for this book changed." }
+        // Keep this book in Continue reading if setting the native read flag fails.
+        mirrorReadStatus(client, field, epubId)
         current.getJSONObject("state").put("readingStatus", "finished")
         current.put("status", "finished").put("modified", System.currentTimeMillis())
         client.write(field, encodeFolioMetadata(record))
@@ -243,9 +245,9 @@ internal class CalibreSync(context: Context) {
         if (remote.optJSONObject("listening")?.optString("position")?.endsWith(":true") == true) {
             merged.put("readingStatus", "finished")
         }
+        val finished = merged.optString("readingStatus") == "finished" ||
+            merged.optJSONObject("listening")?.optString("position")?.endsWith(":true") == true
         if (!sameSyncValue(merged, remote)) {
-            val finished = merged.optString("readingStatus") == "finished" ||
-                merged.optJSONObject("listening")?.optString("position")?.endsWith(":true") == true
             record.put("book", JSONObject().put("epub", epubId).put("state", merged)
                 .put("status", if (finished) "finished" else "reading").put("modified", System.currentTimeMillis()))
             client.write(field, encodeFolioMetadata(record))
@@ -266,8 +268,17 @@ internal class CalibreSync(context: Context) {
                 }
             }
         } else rememberBase(name, local, merged)
+        if (finished) mirrorReadStatus(client, field, epubId)
         recordSuccess(epubId)
         return open != null || sameSyncValue(local, books.syncSnapshot(epubId))
+    }
+
+    private fun mirrorReadStatus(client: CalibreMetadata, field: CalibreMetadata.Field, epubId: String) {
+        if (server?.mirrorReadStatus != true) return
+        val key = "nativeRead:$scope:$epubId"
+        if (prefs.getInt(key, 0) == field.bookId) return
+        client.markRead(field)
+        prefs.edit { putInt(key, field.bookId) }
     }
 
     private suspend fun syncGlobal(catalog: List<RemoteBook>): Boolean {
@@ -352,7 +363,8 @@ internal class CalibreSync(context: Context) {
             val current = settings.load()
             check(server != null && current != null && current.syncColumn == server.syncColumn &&
                 current.url == server.url && current.username == server.username && current.password == server.password &&
-                current.allowHttpSignIn == server.allowHttpSignIn) {
+                current.allowHttpSignIn == server.allowHttpSignIn &&
+                current.mirrorReadStatus == server.mirrorReadStatus) {
                 "The Calibre-Web settings changed. Reopen the catalog."
             }
             block()
