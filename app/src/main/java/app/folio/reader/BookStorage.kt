@@ -413,7 +413,32 @@ internal class BookStorage(private val context: Context) {
     }
 
     fun save(book: Book, position: BookPosition) {
-        prefs.edit().putString("position:${book.id}", position.serialized()).apply()
+        val id = book.id
+        // Preserve completions saved by older versions when playback starts again.
+        val finished = position.finished || (prefs.getString("syncReadingStatus:$id", null) == null &&
+            savedPosition(id)?.finished == true)
+        prefs.edit {
+            putString("position:$id", position.serialized())
+            if (finished) putString("syncReadingStatus:$id", "finished")
+        }
+    }
+
+    fun isFinished(id: String): Boolean =
+        prefs.getString("syncReadingStatus:$id", null) == "finished" || savedPosition(id)?.finished == true
+
+    fun markFinished(id: String) {
+        if (prefs.getString("syncReadingStatus:$id", null) == "finished") return
+        prefs.edit { putString("syncReadingStatus:$id", "finished") }
+        syncChanged(id)
+    }
+
+    fun observeFinished(id: String, onChanged: (Boolean) -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == "syncReadingStatus:$id" || key == "position:$id") onChanged(isFinished(id))
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onChanged(isFinished(id))
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
     fun syncChanged(id: String) = CalibreSync.schedule(context, id)

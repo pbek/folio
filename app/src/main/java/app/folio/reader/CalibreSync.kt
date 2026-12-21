@@ -187,6 +187,9 @@ internal class CalibreSync(context: Context) {
         current.getJSONObject("state").put("readingStatus", "finished")
         current.put("status", "finished").put("modified", System.currentTimeMillis())
         client.write(field, encodeFolioMetadata(record))
+        withContext(Dispatchers.Main.immediate) {
+            if (linkedBookId(epubId) == remote.id && books.hasEpub(epubId)) books.markFinished(epubId)
+        }
     }
 
     suspend fun push(epubId: String?): Boolean = io {
@@ -236,6 +239,10 @@ internal class CalibreSync(context: Context) {
         val name = "book:$id:$epubId"
         val local = books.syncSnapshot(epubId)
         val merged = merge(name, local, remote)
+        // Older clients recorded completion only in the listening position.
+        if (remote.optJSONObject("listening")?.optString("position")?.endsWith(":true") == true) {
+            merged.put("readingStatus", "finished")
+        }
         if (!sameSyncValue(merged, remote)) {
             val finished = merged.optString("readingStatus") == "finished" ||
                 merged.optJSONObject("listening")?.optString("position")?.endsWith(":true") == true

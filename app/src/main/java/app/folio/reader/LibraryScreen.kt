@@ -311,6 +311,11 @@ internal fun LibraryScreen(
                 }
                 if (shelf != null) items(shelf, key = { it.id }) { entry ->
                     val current = entry.id == selected
+                    var finished by remember { mutableStateOf(books.isFinished(entry.id)) }
+                    DisposableEffect(books, entry.id) {
+                        val observer = books.observeFinished(entry.id) { finished = it }
+                        onDispose { observer.close() }
+                    }
                     FolioCard(
                         Modifier.fillMaxWidth(),
                         accented = current,
@@ -356,9 +361,9 @@ internal fun LibraryScreen(
                                 Text(
                                     when {
                                         opening == entry.id -> "Opening…"
+                                        finished -> if (current) "Selected · Finished" else "Finished"
                                         current -> "Selected"
                                         entry.chapters == 0 -> "Unavailable"
-                                        position?.finished == true -> "Finished"
                                         position != null -> "Resume · Chapter ${(position.chapter + 1).coerceIn(1, entry.chapters)}"
                                         else -> "Ready to listen"
                                     },
@@ -391,6 +396,15 @@ internal fun LibraryScreen(
                                             },
                                         )
                                     }
+                                    DropdownMenuItem(
+                                        text = { Text("Mark finished") },
+                                        leadingIcon = { FolioGlyph(FolioIcon.Check, colors.onSurfaceVariant, Modifier.size(19.dp)) },
+                                        enabled = !finished && entry.chapters > 0,
+                                        onClick = {
+                                            expanded = false
+                                            books.markFinished(entry.id)
+                                        },
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("Copy progress to clipboard") },
                                         leadingIcon = { FolioGlyph(FolioIcon.Clipboard, colors.onSurfaceVariant, Modifier.size(19.dp)) },

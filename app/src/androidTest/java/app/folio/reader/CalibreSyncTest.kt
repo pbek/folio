@@ -37,6 +37,7 @@ class CalibreSyncTest {
         val locator = JSONObject().put("href", "chapter.xhtml").put("type", "application/xhtml+xml")
         val bookmark = BookBookmark(BookPosition(), heartVoice.id, 1, note)
         val state = JSONObject()
+            .put("readingStatus", "finished")
             .put("listening", JSONObject().put("position", "0:0:200:false").put("voice", heartVoice.id))
             .put("speed", "1.15")
             .put("readingLocation", locator.toString())
@@ -47,6 +48,7 @@ class CalibreSyncTest {
         try {
             val token = encodeFolioMetadata(state)
             books.applySyncSnapshot(book, JSONObject(), decodeFolioMetadata(token))
+            assertTrue(books.isFinished(book.id))
             assertEquals(BookPosition(0, 0, 200), books.position(book))
             assertEquals("chapter.xhtml", books.readingLocation(book.id)?.href.toString())
             assertEquals(heartVoice, books.voice(book))
@@ -60,6 +62,36 @@ class CalibreSyncTest {
             for (key in prefs.all.keys.filter { it.endsWith(":${book.id}") }) edit.remove(key)
             edit.apply()
             rules.saveSynced(book.id, emptyList())
+        }
+    }
+
+    @Test fun markingFinishedAndReplayingKeepStatusSeparateFromListeningPosition() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val books = BookStorage(context)
+        val id = UUID.randomUUID().toString()
+        val manual = sampleBook.copy(id = "$id-manual")
+        val automatic = sampleBook.copy(id = "$id-automatic")
+        val paused = BookPosition(offsetMs = 500)
+        try {
+            books.save(manual, paused)
+            assertFalse(books.isFinished(manual.id))
+            books.markFinished(manual.id)
+            assertEquals(paused, books.position(manual))
+            assertEquals("finished", books.syncSnapshot(manual.id).getString("readingStatus"))
+
+            books.save(automatic, paused.copy(finished = true))
+            assertTrue(books.isFinished(automatic.id))
+            books.save(automatic, BookPosition())
+            assertEquals(BookPosition(), books.position(automatic))
+            assertTrue(books.isFinished(automatic.id))
+            assertEquals("finished", books.syncSnapshot(automatic.id).getString("readingStatus"))
+        } finally {
+            val prefs = context.getSharedPreferences("books", Context.MODE_PRIVATE)
+            val edit = prefs.edit()
+            for (book in listOf(manual, automatic)) {
+                for (key in prefs.all.keys.filter { it.endsWith(":${book.id}") }) edit.remove(key)
+            }
+            edit.apply()
         }
     }
 

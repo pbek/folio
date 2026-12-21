@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Mark a book finished from its library menu, or finish listening to mark it automatically. Finished status syncs to Calibre-Web and stays set if you listen again.
 - Remove books from the offline library to delete Folio’s EPUB copy, generated audio, and local progress. Progress already synced to Calibre-Web is kept.
 - Sync Calibre-Web reading and listening positions, narrator, speed, bookmarks, and pronunciation lists through a custom metadata column. Use **Continue reading** to resume or download in-progress books on another device.
 - Keep Calibre-Web setup errors visible when saving server settings, including when sync is enabled.
