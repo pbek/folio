@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Sign in to private Calibre-Web catalogs over HTTPS to browse and download EPUBs.
+- Add and preview custom Kokoro pronunciations for all books or just one book without changing the text you read.
 
 ## [2026.12.2]
 

@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
         var libraryOpen by rememberSaveable { mutableStateOf(false) }
         var readerOpen by rememberSaveable { mutableStateOf(false) }
         var voicesOpen by rememberSaveable { mutableStateOf(false) }
+        var pronunciationScope by rememberSaveable { mutableStateOf<String?>(null) }
         var menuOpen by remember { mutableStateOf(false) }
         var aboutOpen by rememberSaveable { mutableStateOf(false) }
         fun showBook(value: Book) {
@@ -106,6 +107,7 @@ class MainActivity : ComponentActivity() {
                 libraryOpen = false
                 readerOpen = false
                 voicesOpen = false
+                pronunciationScope = null
                 menuOpen = false
                 aboutOpen = false
                 importError = null
@@ -166,6 +168,13 @@ class MainActivity : ComponentActivity() {
             return
         }
         val readingBook = book
+        pronunciationScope?.let { scope ->
+            key(readingBook?.id) {
+                PronunciationScreen(readingBook, playback.voice, startWithBook = scope == "book",
+                    close = { pronunciationScope = null })
+            }
+            return
+        }
         if (voicesOpen && readingBook != null) {
             key(readingBook.id) {
                 VoicePicker(readingBook, playback, books, close = { voicesOpen = false })
@@ -206,6 +215,11 @@ class MainActivity : ComponentActivity() {
                         expanded = menuOpen, onDismissRequest = { menuOpen = false },
                         shape = MaterialTheme.shapes.medium, containerColor = colors.surfaceContainerHigh,
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("Pronunciations") },
+                            leadingIcon = { FolioGlyph(FolioIcon.Speaker, colors.primary, Modifier.size(18.dp)) },
+                            onClick = { menuOpen = false; pronunciationScope = "global" },
+                        )
                         DropdownMenuItem(
                             text = { Text("About") },
                             leadingIcon = { FolioGlyph(FolioIcon.Info, colors.primary, Modifier.size(18.dp)) },
@@ -253,6 +267,7 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     BookPlayer(current, playback, books, read = { readerOpen = true }, voices = { voicesOpen = true },
+                        pronunciations = { pronunciationScope = "book" },
                         readEbook = if (current.id == sampleBook.id) null else {
                             { EbookReaderActivity.open(this@MainActivity, current.id, current.title) }
                         },
@@ -279,6 +294,7 @@ private fun BookPlayer(
     books: BookStorage,
     read: () -> Unit,
     voices: () -> Unit,
+    pronunciations: () -> Unit,
     readEbook: (() -> Unit)?,
     send: (String, Int) -> Unit,
 ) {
@@ -409,6 +425,9 @@ private fun BookPlayer(
         }
     }
     state.error?.let { FolioNotice(it, Modifier.padding(top = 14.dp)) }
+    TextButton(onClick = pronunciations, modifier = Modifier.padding(top = 6.dp)) {
+        FolioButtonLabel("Book pronunciations", FolioIcon.Speaker)
+    }
     FolioOutlinedButton(read, Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp)) {
         FolioButtonLabel("Read along", FolioIcon.Book, iconSize = 18)
     }

@@ -121,17 +121,27 @@ internal object Narrator {
     }
 
     suspend fun prepare(context: Context, bookId: String, passage: Passage, voice: NarrationVoice) = withContext(Dispatchers.IO) {
+        val spoken = forSynthesis(context, bookId, passage, voice)
         val cache = NarrationCache(File(audioFolder(context), bookId), voice)
-        cache.find(passage)?.let { return@withContext it }
+        cache.find(spoken)?.let { return@withContext it }
         lock.withLock {
-            cache.getOrRender(passage) { file ->
-                render(context, passage, voice, file)
+            cache.getOrRender(spoken) { file ->
+                render(context, spoken, voice, file)
             }
         }
     }
 
-    suspend fun preview(context: Context, passage: Passage, voice: NarrationVoice, file: File) =
-        withContext(Dispatchers.IO) { lock.withLock { render(context, passage, voice, file) } }
+    suspend fun preview(context: Context, passage: Passage, voice: NarrationVoice, file: File, bookId: String? = null) =
+        withContext(Dispatchers.IO) {
+            val spoken = if (bookId == null) passage else forSynthesis(context, bookId, passage, voice)
+            lock.withLock { render(context, spoken, voice, file) }
+        }
+
+    // The cache keys the text sent to the narrator, so unaffected passages stay reusable.
+    private fun forSynthesis(context: Context, bookId: String, passage: Passage, voice: NarrationVoice): Passage =
+        if (voice.downloadable) passage else passage.copy(
+            text = spokenText(passage.text, PronunciationStore(context).rules(bookId)),
+        )
 
     suspend fun releaseDownloadedModel() = lock.withLock {
         if (downloadedEngine) {
@@ -472,6 +482,13 @@ class NarrationService : MediaSessionService() {
 
     internal fun pauseForPreview() {
         player.pause()
+    }
+
+    internal fun refreshPronunciations(bookId: String?) {
+        val current = book ?: return
+        if (voice.downloadable || (bookId != null && current.id != bookId)) return
+        val finished = isFinished()
+        startAt(currentIndex(), currentOffset(), player.playWhenReady && !finished, finished)
     }
 
     internal fun refreshVoice() {

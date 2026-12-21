@@ -142,7 +142,7 @@ internal fun VoicePicker(book: Book, playback: Playback, books: BookStorage, clo
                     })
                 } else if (passage != null) {
                     temporary = File.createTempFile("voice-preview-", ".wav", context.cacheDir)
-                    Narrator.preview(context, passage, voice, temporary)
+                    Narrator.preview(context, passage, voice, temporary, book.id)
                     player.setMediaItem(MediaItem.fromUri(Uri.fromFile(temporary)))
                     previewFile = temporary
                     temporary = null
