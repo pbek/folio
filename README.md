@@ -157,10 +157,12 @@ need to support this format to restore progress from it.
 
 Open **Book sources** to import an EPUB from your device or set up a
 **Calibre-Web** catalog. No server is configured by default. Enter your server’s
-base URL (or full OPDS URL) to browse, search, and download EPUBs. Use **Server**
-in the catalog to change or remove the saved address. The device must be able
-to reach the server, and Calibre-Web must allow guest OPDS browsing and
-downloads. Use plain HTTP only on a trusted network; HTTPS is also supported.
+base URL (or full OPDS URL) to browse, search, and download EPUBs. For a private
+catalog, use an HTTPS URL and enter your Calibre-Web username and password.
+Your account needs download permission to import EPUBs. For guest access, leave
+both sign-in fields blank and enable guest browsing and downloads in Calibre-Web.
+Use plain HTTP only for guest access on a trusted network. Use **Server** in the
+catalog to update or remove the saved settings.
 
 ## Verify
 

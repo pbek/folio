@@ -27,19 +27,18 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun CatalogScreen(
-    url: String,
+    source: EbookSource,
     close: () -> Unit,
     editServer: () -> Unit,
     importBook: suspend (EbookSource, CatalogEntry) -> Book,
     openBook: (Book) -> Unit,
 ) {
-    val source = remember(url) { CalibreWebSource(url) }
     var history by remember(source) { mutableStateOf(listOf(source.root)) }
     val location = history.last()
     var page by remember(source, location) { mutableStateOf<CatalogPage?>(null) }
     var searchTemplate by remember(source) { mutableStateOf<String?>(null) }
-    var query by rememberSaveable(url) { mutableStateOf("") }
-    var revision by remember { mutableIntStateOf(0) }
+    var query by rememberSaveable(source.root.toString()) { mutableStateOf("") }
+    var revision by remember(source) { mutableIntStateOf(0) }
     var failure by remember(source, location) { mutableStateOf<String?>(null) }
     var downloading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()

@@ -1,6 +1,5 @@
 package app.folio.reader
 
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,9 +20,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.edit
 
 @Composable
 internal fun BookSourcesScreen(
@@ -33,32 +32,33 @@ internal fun BookSourcesScreen(
     openBook: (Book) -> Unit,
 ) {
     val context = LocalContext.current
-    val preferences = remember(context) { context.getSharedPreferences("ebookSources", Context.MODE_PRIVATE) }
-    var url by remember { mutableStateOf(preferences.getString("calibreWeb", null)) }
+    val settings = remember(context) { CalibreWebSettings(context) }
+    var server by remember(settings) { mutableStateOf(settings.load()) }
     var browsing by rememberSaveable { mutableStateOf(false) }
     var configuring by rememberSaveable { mutableStateOf(false) }
-    val savedUrl = url
-    val savedServer = remember(savedUrl) { savedUrl?.let { runCatching { CalibreWebSource(it) }.getOrNull() } }
-    if (browsing && savedUrl != null && savedServer != null) {
-        CatalogScreen(savedUrl, close = { browsing = false }, editServer = { configuring = true },
+    val source = remember(server) {
+        server?.let { runCatching { CalibreWebSource(it.url, it.username, it.password.orEmpty()) }.getOrNull() }
+    }
+    if (browsing && source != null) {
+        CatalogScreen(source, close = { browsing = false }, editServer = { configuring = true },
             importBook = importBook, openBook = openBook)
     } else {
         BackHandler(onBack = close)
-        SourcePicker(close = close, openFile = openFile, server = savedServer?.root?.authority,
-            openCalibre = { if (savedServer == null) configuring = true else browsing = true })
+        SourcePicker(close = close, openFile = openFile, server = source?.root?.authority,
+            openCalibre = { if (source == null) configuring = true else browsing = true })
     }
     if (configuring) {
         CalibreServerDialog(
-            url = savedUrl, close = { configuring = false },
+            server = server, close = { configuring = false },
             save = {
-                preferences.edit { putString("calibreWeb", it) }
-                url = it
+                settings.save(it)
+                server = it
                 browsing = true
                 configuring = false
             },
             remove = {
-                preferences.edit { remove("calibreWeb") }
-                url = null
+                settings.remove()
+                server = null
                 browsing = false
                 configuring = false
             },
@@ -152,18 +152,34 @@ private fun SourceCard(
 }
 
 @Composable
-private fun CalibreServerDialog(url: String?, close: () -> Unit, save: (String) -> Unit, remove: () -> Unit) {
+private fun CalibreServerDialog(
+    server: CalibreWebServer?,
+    close: () -> Unit,
+    save: (CalibreWebServer) -> Unit,
+    remove: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    var draft by rememberSaveable { mutableStateOf(url.orEmpty()) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var url by rememberSaveable { mutableStateOf(server?.url.orEmpty()) }
+    var username by rememberSaveable { mutableStateOf(server?.username.orEmpty()) }
+    var password by remember { mutableStateOf("") }
+    var error by remember {
+        mutableStateOf(if (server != null && server.username.isNotEmpty() && server.password == null) {
+            "The saved password couldn't be read. Enter it again to sign in."
+        } else null)
+    }
+    val savedPassword = server?.takeIf { url.trim() == it.url && username.trim() == it.username }?.password
     fun submit() {
-        val address = draft.trim()
+        val address = url.trim()
+        val account = username.trim()
+        val secret = password.ifEmpty { savedPassword.orEmpty() }
         try {
-            CalibreWebSource(address)
-            save(address)
+            CalibreWebSource(address, account, secret)
         } catch (invalid: IllegalArgumentException) {
             error = invalid.message
+            return
         }
+        runCatching { save(CalibreWebServer(address, account, secret.takeIf(String::isNotEmpty))) }
+            .onFailure { error = "Couldn't save the Calibre-Web settings." }
     }
     FolioDialog(
         onDismiss = close,
@@ -172,25 +188,40 @@ private fun CalibreServerDialog(url: String?, close: () -> Unit, save: (String) 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Enter your Calibre-Web server address to browse its library.",
+                    "Enter your server address. Leave both sign-in fields blank for guest access.",
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedTextField(
-                    draft, { draft = it; error = null }, Modifier.fillMaxWidth().padding(top = 14.dp),
+                    url, { url = it; error = null }, Modifier.fillMaxWidth().padding(top = 14.dp),
                     label = { Text("Server URL") },
                     placeholder = { Text("https://books.example.com") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { if (draft.isNotBlank()) submit() }),
-                    singleLine = true, isError = error != null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                    singleLine = true,
                     shape = MaterialTheme.shapes.small,
-                    supportingText = {
-                        Text(
-                            error ?: "Use plain HTTP only on a trusted network.",
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    },
                 )
-                if (url != null) TextButton(
+                OutlinedTextField(
+                    username, { username = it; error = null }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                    label = { Text("Username") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                )
+                OutlinedTextField(
+                    password, { password = it; error = null }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                    label = { Text(if (savedPassword == null) "Password" else "Password (saved)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { if (url.isNotBlank()) submit() }),
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                )
+                Text(
+                    error ?: "Sign-in requires HTTPS. Use HTTP guest access only on a trusted network.",
+                    Modifier.padding(top = 6.dp),
+                    color = if (error == null) colors.onSurfaceVariant else colors.error,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                if (server != null) TextButton(
                     remove, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
                 ) {
@@ -198,7 +229,7 @@ private fun CalibreServerDialog(url: String?, close: () -> Unit, save: (String) 
                 }
             }
         },
-        confirmButton = { Button(::submit, enabled = draft.isNotBlank()) { Text("Save and browse") } },
+        confirmButton = { Button(::submit, enabled = url.isNotBlank()) { Text("Save and browse") } },
         dismissButton = { TextButton(close) { Text("Cancel") } },
     )
 }

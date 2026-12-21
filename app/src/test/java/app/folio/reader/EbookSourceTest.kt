@@ -13,6 +13,15 @@ class EbookSourceTest {
         assertThrows(IllegalArgumentException::class.java) { CalibreWebSource("") }
     }
 
+    @Test fun `sign-in requires HTTPS and a complete Basic Auth credential pair`() {
+        val server = "https://library.lan/calibre"
+        assertEquals(URI("$server/opds"), CalibreWebSource(server, "reader", "pass:word").root)
+        assertThrows(IllegalArgumentException::class.java) { CalibreWebSource("http://library.lan", "reader", "password") }
+        assertThrows(IllegalArgumentException::class.java) { CalibreWebSource(server, "reader") }
+        assertThrows(IllegalArgumentException::class.java) { CalibreWebSource(server, password = "password") }
+        assertThrows(IllegalArgumentException::class.java) { CalibreWebSource(server, "invalid:user", "password") }
+    }
+
     @Test fun `OPDS sections downloads pagination and search stay on configured origin`() {
         val page = parseCatalog("""
             <feed xmlns="http://www.w3.org/2005/Atom">

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sign in to private Calibre-Web catalogs over HTTPS to browse and download EPUBs.
+
 ## [2026.12.2]
 
 - Open **Read ebook** to browse the original EPUB with its formatting, images, and table of contents. Folio remembers your reading place separately from narration. Tap the headphones button to jump to your listening position without interrupting playback.

@@ -6,6 +6,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
@@ -25,8 +26,20 @@ internal data class CatalogPage(val entries: List<CatalogEntry>, val next: URI?,
     }
 }
 
-internal class CalibreWebSource(url: String) : EbookSource {
+internal class CalibreWebSource(
+    url: String,
+    username: String = "",
+    password: String = "",
+) : EbookSource {
     private val server = parseServer(url)
+    private val authorization = if (username.isNotEmpty() || password.isNotEmpty()) {
+        require(server.scheme == "https") { "Use an HTTPS server URL to sign in." }
+        require(username.isNotBlank() && password.isNotEmpty()) { "Enter both a username and password." }
+        require(':' !in username && username.none(Char::isISOControl) && password.none(Char::isISOControl)) {
+            "The username cannot contain colons, and neither field can contain control characters."
+        }
+        "Basic " + Base64.getEncoder().encodeToString("$username:$password".toByteArray(Charsets.UTF_8))
+    } else null
     override val root: URI = if (server.path.trimEnd('/').endsWith("/opds")) server
         else URI(server.toString().trimEnd('/') + "/opds")
 
@@ -62,6 +75,7 @@ internal class CalibreWebSource(url: String) : EbookSource {
             connection.connectTimeout = 8_000
             connection.readTimeout = 15_000
             connection.setRequestProperty("Accept", accept)
+            authorization?.let { connection.setRequestProperty("Authorization", it) }
             var streaming = false
             try {
                 when (val code = connection.responseCode) {
@@ -78,7 +92,12 @@ internal class CalibreWebSource(url: String) : EbookSource {
                         val location = connection.getHeaderField("Location") ?: error("Invalid catalog redirect.")
                         url = resolveLink(url, location) ?: error("Invalid catalog redirect.")
                     }
-                    401, 403 -> error("This server requires access. Enable guest OPDS browsing and downloads in Calibre-Web.")
+                    401, 403 -> error(
+                        if (authorization == null)
+                            "Access denied. Open Server to sign in, or check the guest permissions in Calibre-Web."
+                        else
+                            "Access denied. Open Server to check your sign-in details and account permissions."
+                    )
                     else -> error("Calibre-Web returned HTTP $code.")
                 }
             } finally {
