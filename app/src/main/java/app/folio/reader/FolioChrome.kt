@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -274,4 +275,35 @@ internal fun FolioDialog(
         confirmButton = confirmButton,
         dismissButton = dismissButton,
     )
+}
+
+@Composable
+internal fun ImportOption(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (checked && enabled) colors.primary.copy(alpha = .08f) else colors.surfaceContainerLow,
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+                .heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked, onCheckedChange = null, enabled = enabled)
+            Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    title, style = MaterialTheme.typography.titleSmall,
+                    color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+                )
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+        }
+    }
 }

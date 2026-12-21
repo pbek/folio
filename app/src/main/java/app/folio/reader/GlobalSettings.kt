@@ -80,16 +80,24 @@ internal data class GlobalSettings(
     }
 }
 
+internal data class SettingsImportOptions(
+    val pronunciations: Boolean = true,
+    val favoriteNarrators: Boolean = true,
+    val ebookAppearance: Boolean = true,
+) {
+    val hasSelection: Boolean get() = pronunciations || favoriteNarrators || ebookAppearance
+}
+
 internal class GlobalSettingsStore(context: Context, private val books: BookStorage) {
     private val pronunciations = PronunciationStore(context)
     private val ebookAppearance = EbookAppearanceStore(context)
 
     fun load() = GlobalSettings(pronunciations.entries(null), books.favoriteVoiceIds(), ebookAppearance.load())
 
-    fun save(settings: GlobalSettings) {
-        books.saveFavoriteVoiceIds(settings.favoriteVoiceIds)
-        ebookAppearance.save(settings.ebookAppearance)
-        if (settings.pronunciations != pronunciations.entries(null)) {
+    fun save(settings: GlobalSettings, options: SettingsImportOptions = SettingsImportOptions()) {
+        if (options.favoriteNarrators) books.saveFavoriteVoiceIds(settings.favoriteVoiceIds)
+        if (options.ebookAppearance) ebookAppearance.save(settings.ebookAppearance)
+        if (options.pronunciations && settings.pronunciations != pronunciations.entries(null)) {
             pronunciations.save(null, settings.pronunciations)
             ListeningRoom.service?.refreshPronunciations(null)
         }

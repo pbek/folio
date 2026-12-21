@@ -24,19 +24,37 @@ internal fun SettingsTransferDialog(books: BookStorage, close: () -> Unit) {
     var notice by remember { mutableStateOf<Pair<String, FolioNoticeTone>?>(null) }
     val incoming = pendingImport
     if (incoming != null) {
+        var options by remember(incoming) { mutableStateOf(SettingsImportOptions()) }
         FolioDialog(
             onDismiss = { pendingImport = null },
-            title = "Import settings?",
+            title = "Import settings",
             icon = FolioIcon.Clipboard,
             text = {
-                Text(
-                    "This replaces your all-books pronunciations (${incoming.pronunciations.size} in the export), " +
-                        "favorite narrators (${incoming.favoriteVoiceIds.size}), and ebook appearance.",
-                )
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("Choose which settings to replace on this device.")
+                    val pronunciationCount = incoming.pronunciations.size
+                    ImportOption(
+                        "All-books pronunciations",
+                        if (pronunciationCount == 0) "None in export; clears saved entries" else "$pronunciationCount in the export",
+                        options.pronunciations,
+                    ) { options = options.copy(pronunciations = it) }
+                    val narratorCount = incoming.favoriteVoiceIds.size
+                    ImportOption(
+                        "Favorite narrators",
+                        if (narratorCount == 0) "None in export; clears saved favorites" else "$narratorCount in the export",
+                        options.favoriteNarrators,
+                    ) { options = options.copy(favoriteNarrators = it) }
+                    ImportOption("Ebook appearance", "Theme and text size", options.ebookAppearance) {
+                        options = options.copy(ebookAppearance = it)
+                    }
+                }
             },
             confirmButton = {
-                Button(onClick = {
-                    store.save(incoming)
+                Button(enabled = options.hasSelection, onClick = {
+                    store.save(incoming, options)
                     pendingImport = null
                     notice = "Imported Folio settings." to FolioNoticeTone.Success
                 }) { Text("Import") }

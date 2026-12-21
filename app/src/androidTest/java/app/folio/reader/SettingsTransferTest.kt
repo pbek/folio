@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -77,8 +78,20 @@ class SettingsTransferTest {
 
                 setClipboard(incoming.toJson())
                 click("Paste settings")
+                click("All-books pronunciations")
                 compose.onNodeWithText("Cancel").performClick()
                 assertEquals(local, settings.load())
+
+                click("Paste settings")
+                click("All-books pronunciations")
+                click("Favorite narrators")
+                click("Ebook appearance")
+                compose.onNodeWithText("Import").assertIsNotEnabled()
+                click("Ebook appearance")
+                compose.onNodeWithText("Import").performClick()
+                compose.onNodeWithText("Imported Folio settings.").assertExists()
+                assertEquals(local.copy(ebookAppearance = incoming.ebookAppearance), settings.load())
+
                 click("Paste settings")
                 compose.onNodeWithText("Import").performClick()
                 compose.onNodeWithText("Imported Folio settings.").assertExists()

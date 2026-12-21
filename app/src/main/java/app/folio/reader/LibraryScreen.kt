@@ -3,7 +3,6 @@ package app.folio.reader
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -362,37 +360,6 @@ internal fun LibraryScreen(
                     it, shape = MaterialTheme.shapes.small,
                     containerColor = colors.surfaceContainerHighest, contentColor = colors.onSurface,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ImportOption(
-    title: String,
-    detail: String,
-    checked: Boolean,
-    enabled: Boolean = true,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = if (checked && enabled) colors.primary.copy(alpha = .08f) else colors.surfaceContainerLow,
-    ) {
-        Row(
-            Modifier.fillMaxWidth()
-                .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
-                .heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked, onCheckedChange = null, enabled = enabled)
-            Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    title, style = MaterialTheme.typography.titleSmall,
-                    color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
-                )
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
     }
