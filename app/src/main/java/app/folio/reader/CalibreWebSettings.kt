@@ -16,8 +16,9 @@ internal class CalibreWebServer(
     val username: String,
     val password: String?,
     val syncColumn: String? = null,
+    val allowHttpSignIn: Boolean = false,
 ) {
-    fun source() = CalibreWebSource(url, username, password.orEmpty())
+    fun source() = CalibreWebSource(url, username, password.orEmpty(), allowHttpSignIn)
 }
 
 internal class CalibreWebSettings(context: Context) {
@@ -40,6 +41,7 @@ internal class CalibreWebSettings(context: Context) {
         return CalibreWebServer(
             url, username, password,
             syncColumn = preferences.getString("calibreWebSyncColumn", null),
+            allowHttpSignIn = preferences.getBoolean("calibreWebAllowHttpSignIn", false),
         )
     }
 
@@ -57,6 +59,7 @@ internal class CalibreWebSettings(context: Context) {
             putString("calibreWebUsername", server.username.takeIf(String::isNotEmpty))
             putString("calibreWebPassword", encrypted)
             putString("calibreWebSyncColumn", server.syncColumn)
+            putBoolean("calibreWebAllowHttpSignIn", server.allowHttpSignIn)
         }
     }
 
@@ -66,6 +69,7 @@ internal class CalibreWebSettings(context: Context) {
             remove("calibreWebUsername")
             remove("calibreWebPassword")
             remove("calibreWebSyncColumn")
+            remove("calibreWebAllowHttpSignIn")
         }
     }
 

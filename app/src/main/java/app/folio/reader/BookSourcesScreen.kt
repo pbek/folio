@@ -173,6 +173,7 @@ private fun CalibreServerDialog(
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var url by rememberSaveable { mutableStateOf(server?.url.orEmpty()) }
+    var httpSignInUrl by rememberSaveable { mutableStateOf(server?.takeIf { it.allowHttpSignIn }?.url) }
     var username by rememberSaveable { mutableStateOf(server?.username.orEmpty()) }
     var sync by rememberSaveable { mutableStateOf(server?.syncColumn != null) }
     var column by rememberSaveable { mutableStateOf(server?.syncColumn ?: "Folio Data") }
@@ -183,6 +184,8 @@ private fun CalibreServerDialog(
         } else null)
     }
     val savedPassword = server?.takeIf { url.trim() == it.url && username.trim() == it.username }?.password
+    val isHttp = url.trim().startsWith("http://")
+    val allowHttpSignIn = isHttp && httpSignInUrl == url.trim()
     fun submit() {
         focus.clearFocus()
         keyboard?.hide()
@@ -192,6 +195,7 @@ private fun CalibreServerDialog(
         val updated = CalibreWebServer(
             address, account, secret.takeIf(String::isNotEmpty),
             syncColumn = column.trim().takeIf { sync },
+            allowHttpSignIn = allowHttpSignIn,
         )
         try {
             require(address.isNotEmpty()) { "Enter the Calibre-Web server URL." }
@@ -224,7 +228,11 @@ private fun CalibreServerDialog(
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                     )
                     OutlinedTextField(
-                        url, { url = it; error = null }, Modifier.fillMaxWidth().padding(top = 14.dp),
+                        url, {
+                            if (it.trim() != url.trim()) httpSignInUrl = null
+                            url = it
+                            error = null
+                        }, Modifier.fillMaxWidth().padding(top = 14.dp),
                         label = { Text("Server URL") },
                         placeholder = { Text("https://books.example.com") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
@@ -247,12 +255,24 @@ private fun CalibreServerDialog(
                         singleLine = true,
                         shape = MaterialTheme.shapes.small,
                     )
-                    Text(
-                        "Sign-in requires HTTPS. Use HTTP guest access only on a trusted network.",
-                        Modifier.padding(top = 6.dp),
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                    if (isHttp) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp)
+                                .toggleable(allowHttpSignIn, role = Role.Switch) { allowed ->
+                                    httpSignInUrl = url.trim().takeIf { allowed }
+                                    error = null
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Allow HTTP sign-in", Modifier.weight(1f))
+                            Switch(allowHttpSignIn, onCheckedChange = null)
+                        }
+                        Text(
+                            "HTTP sends your password and session cookies unencrypted. Enable only on a trusted network.",
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp)
                             .toggleable(sync, role = Role.Switch) { sync = it; error = null },

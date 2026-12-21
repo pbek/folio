@@ -36,10 +36,13 @@ internal class CalibreWebSource(
     url: String,
     username: String = "",
     password: String = "",
+    allowHttpSignIn: Boolean = false,
 ) : EbookSource {
     private val server = parseServer(url)
     private val authorization = if (username.isNotEmpty() || password.isNotEmpty()) {
-        require(server.scheme == "https") { "Use an HTTPS server URL to sign in." }
+        require(server.scheme == "https" || allowHttpSignIn) {
+            "Use HTTPS or enable “Allow HTTP sign-in” for this server."
+        }
         require(username.isNotBlank() && password.isNotEmpty()) { "Enter both a username and password." }
         require(':' !in username && username.none(Char::isISOControl) && password.none(Char::isISOControl)) {
             "The username cannot contain colons, and neither field can contain control characters."

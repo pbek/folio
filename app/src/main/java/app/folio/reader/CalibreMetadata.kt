@@ -97,7 +97,7 @@ internal class CalibreMetadata(private val base: URI, private val server: Calibr
 
     private fun request(path: String, body: String? = null, type: String? = null, csrf: String? = null): Response {
         val url = base.resolve(path)
-        check(url.scheme == "https" && sameServer(base, url))
+        check(sameServer(base, url) && (url.scheme == "https" || (url.scheme == "http" && server.allowHttpSignIn)))
         val connection = url.toURL().openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false

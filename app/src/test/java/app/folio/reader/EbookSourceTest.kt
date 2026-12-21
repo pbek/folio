@@ -13,10 +13,15 @@ class EbookSourceTest {
         assertThrows(IllegalArgumentException::class.java) { CalibreWebSource("") }
     }
 
-    @Test fun `sign-in requires HTTPS and a complete Basic Auth credential pair`() {
+    @Test fun `HTTP sign-in requires opt-in and Basic Auth requires a complete credential pair`() {
         val server = "https://library.lan/calibre"
         assertEquals(URI("$server/opds"), CalibreWebSource(server, "reader", "pass:word").root)
         assertThrows(IllegalArgumentException::class.java) { CalibreWebSource("http://library.lan", "reader", "password") }
+        assertEquals(URI("http://library.lan/opds"),
+            CalibreWebSource("http://library.lan", "reader", "password", allowHttpSignIn = true).root)
+        assertThrows(IllegalArgumentException::class.java) {
+            CalibreWebSource("http://library.lan", "reader", allowHttpSignIn = true)
+        }
         assertThrows(IllegalArgumentException::class.java) { CalibreWebSource(server, "reader") }
         assertThrows(IllegalArgumentException::class.java) { CalibreWebSource(server, password = "password") }
         assertThrows(IllegalArgumentException::class.java) { CalibreWebSource(server, "invalid:user", "password") }

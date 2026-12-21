@@ -159,11 +159,12 @@ need to support this format to restore progress from it.
 Open **Book sources** to import an EPUB from your device or set up a
 **Calibre-Web** catalog. No server is configured by default. Enter your server’s
 base URL (or full OPDS URL) to browse, search, and download EPUBs. For a private
-catalog, use an HTTPS URL and enter your Calibre-Web username and password.
+catalog, enter your Calibre-Web username and password. Use HTTPS when possible.
+For an HTTP-only server on a trusted network, turn on **Allow HTTP sign-in**
+for that server. HTTP sends your password and session cookies unencrypted.
 Your account needs download permission to import EPUBs. For guest access, leave
 both sign-in fields blank and enable guest browsing and downloads in Calibre-Web.
-Use plain HTTP only for guest access on a trusted network. Use **Server** in the
-catalog to update or remove the saved settings.
+Use **Server** in the catalog to update or remove the saved settings.
 
 To sync between devices, create a **Long text** custom column in desktop
 Calibre with lookup name `#folio_data` and display name **Folio Data**. Keep

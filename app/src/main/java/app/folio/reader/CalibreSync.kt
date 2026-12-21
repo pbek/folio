@@ -279,7 +279,8 @@ internal class CalibreSync(context: Context) {
         val server = requireNotNull(server)
         val previous = session?.first
         if (previous?.url != server.url || previous.username != server.username ||
-            previous.password != server.password || previous.syncColumn != server.syncColumn) {
+            previous.password != server.password || previous.syncColumn != server.syncColumn ||
+            previous.allowHttpSignIn != server.allowHttpSignIn) {
             session = server to CalibreMetadata(requireNotNull(source).base, server)
         }
         return requireNotNull(session).second
@@ -290,7 +291,8 @@ internal class CalibreSync(context: Context) {
             currentCoroutineContext().ensureActive()
             val current = settings.load()
             check(server != null && current != null && current.syncColumn == server.syncColumn &&
-                current.url == server.url && current.username == server.username && current.password == server.password) {
+                current.url == server.url && current.username == server.username && current.password == server.password &&
+                current.allowHttpSignIn == server.allowHttpSignIn) {
                 "The Calibre-Web settings changed. Reopen the catalog."
             }
             block()
