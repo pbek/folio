@@ -276,8 +276,12 @@ internal class BookStorage(private val context: Context) {
     fun setVoiceFavorite(voice: NarrationVoice, favorite: Boolean): Set<String> {
         val ids = favoriteVoiceIds()
         val updated = if (favorite) ids + voice.id else ids - voice.id
-        prefs.edit().putStringSet("favoriteVoices", updated).apply()
+        saveFavoriteVoiceIds(updated)
         return updated
+    }
+
+    fun saveFavoriteVoiceIds(ids: Set<String>) {
+        prefs.edit().putStringSet("favoriteVoices", ids).apply()
     }
 
     fun availableVoice(book: Book): NarrationVoice {

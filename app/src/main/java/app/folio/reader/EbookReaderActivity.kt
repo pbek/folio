@@ -54,7 +54,7 @@ import org.readium.r2.shared.util.http.HttpTry
 @OptIn(ExperimentalReadiumApi::class)
 class EbookReaderActivity : FragmentActivity() {
     private val books by lazy { BookStorage(applicationContext) }
-    private val preferences by lazy { getSharedPreferences("ebookReader", MODE_PRIVATE) }
+    private val appearanceStore by lazy { EbookAppearanceStore(this) }
     private var publication by mutableStateOf<Publication?>(null)
     private var navigator by mutableStateOf<EpubNavigatorFragment?>(null)
     private var error by mutableStateOf<String?>(null)
@@ -86,10 +86,7 @@ class EbookReaderActivity : FragmentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         if (savedInstanceState?.getBoolean(FULL_SCREEN) == true) updateFullScreen(true)
-        appearance = EbookAppearance(
-            theme = Theme.entries.firstOrNull { it.name == preferences.getString("theme", null) } ?: Theme.SEPIA,
-            textSize = preferences.getInt("textSize", 100).coerceIn(80, 200),
-        )
+        appearance = appearanceStore.load()
         val fallbackTitle = intent.getStringExtra(BOOK_TITLE) ?: "Read ebook"
         setContent {
             FolioTheme {
@@ -337,7 +334,7 @@ class EbookReaderActivity : FragmentActivity() {
 
     private fun updateAppearance(value: EbookAppearance) {
         appearance = value
-        preferences.edit().putString("theme", value.theme.name).putInt("textSize", value.textSize).apply()
+        appearanceStore.save(value)
         navigator?.submitPreferences(value.toPreferences())
     }
 
@@ -378,6 +375,21 @@ class EbookReaderActivity : FragmentActivity() {
 internal data class EbookAppearance(val theme: Theme = Theme.SEPIA, val textSize: Int = 100) {
     @OptIn(ExperimentalReadiumApi::class)
     fun toPreferences() = EpubPreferences(theme = theme, fontSize = textSize / 100.0, scroll = false)
+}
+
+internal val ebookTextSizes = 80..200
+
+internal class EbookAppearanceStore(context: Context) {
+    private val preferences = context.getSharedPreferences("ebookReader", Context.MODE_PRIVATE)
+
+    fun load() = EbookAppearance(
+        theme = Theme.entries.firstOrNull { it.name == preferences.getString("theme", null) } ?: Theme.SEPIA,
+        textSize = preferences.getInt("textSize", 100).coerceIn(ebookTextSizes),
+    )
+
+    fun save(value: EbookAppearance) {
+        preferences.edit().putString("theme", value.theme.name).putInt("textSize", value.textSize).apply()
+    }
 }
 
 internal object OfflineEpubClient : HttpClient {

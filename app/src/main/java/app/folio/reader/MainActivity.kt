@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
         var pronunciationScope by rememberSaveable { mutableStateOf<String?>(null) }
         var menuOpen by remember { mutableStateOf(false) }
         var aboutOpen by rememberSaveable { mutableStateOf(false) }
+        var settingsTransferOpen by rememberSaveable { mutableStateOf(false) }
         fun showBook(value: Book) {
             books.select(value)
             ListeningRoom.book.value = value
@@ -110,6 +111,7 @@ class MainActivity : ComponentActivity() {
                 pronunciationScope = null
                 menuOpen = false
                 aboutOpen = false
+                settingsTransferOpen = false
                 importError = null
                 try {
                     val imported = books.import(epub)
@@ -221,6 +223,11 @@ class MainActivity : ComponentActivity() {
                             onClick = { menuOpen = false; pronunciationScope = "global" },
                         )
                         DropdownMenuItem(
+                            text = { Text("Transfer settings") },
+                            leadingIcon = { FolioGlyph(FolioIcon.Clipboard, colors.primary, Modifier.size(18.dp)) },
+                            onClick = { menuOpen = false; settingsTransferOpen = true },
+                        )
+                        DropdownMenuItem(
                             text = { Text("About") },
                             leadingIcon = { FolioGlyph(FolioIcon.Info, colors.primary, Modifier.size(18.dp)) },
                             onClick = { menuOpen = false; aboutOpen = true },
@@ -284,6 +291,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (aboutOpen) AboutDialog { aboutOpen = false }
+        if (settingsTransferOpen) SettingsTransferDialog(books) { settingsTransferOpen = false }
     }
 }
 
