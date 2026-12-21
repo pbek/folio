@@ -244,13 +244,13 @@ internal class CalibreSync(context: Context) {
                 val restored = mergeFolioState(merged, now, local, local)
                 books.applySyncSnapshot(open, now, restored)
                 rememberBase(name, merged, merged)
-                val service = ListeningRoom.service
-                if (!sameSyncValue(now.opt("listening"), restored.opt("listening"))) service?.reloadProgress(epubId)
-                else {
-                    if (!sameSyncValue(now.opt("speed"), restored.opt("speed"))) service?.reloadSpeed(epubId)
-                    if (!sameSyncValue(now.opt("pronunciations"), restored.opt("pronunciations"))) {
-                        service?.refreshPronunciations(epubId)
-                    }
+                val positionChanged = !sameSyncValue(now.opt("listening"), restored.opt("listening"))
+                val speedChanged = !sameSyncValue(now.opt("speed"), restored.opt("speed"))
+                if (positionChanged || speedChanged) {
+                    ListeningRoom.refreshSavedPlayback(open, books, positionChanged)
+                }
+                if (!positionChanged && !sameSyncValue(now.opt("pronunciations"), restored.opt("pronunciations"))) {
+                    ListeningRoom.service?.refreshPronunciations(epubId)
                 }
             }
         } else rememberBase(name, local, merged)

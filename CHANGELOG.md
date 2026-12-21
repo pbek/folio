@@ -6,6 +6,7 @@
 - Keep Calibre-Web setup errors visible when saving server settings, including when sync is enabled.
 - Opt in to sign-in and sync for an HTTP-only Calibre-Web server on a trusted network.
 - Open **Calibre-Web sync** in the app menu to visit the linked book on Calibre-Web, see the last successful sync and server errors, or sync the book and all-books pronunciations on demand.
+- Refresh the player’s elapsed and remaining time immediately after restoring listening progress from Calibre-Web, even while paused.
 - Sign in to private Calibre-Web catalogs over HTTPS to browse and download EPUBs.
 - Add and preview custom Kokoro pronunciations without changing the text you read. Open **Pronunciations** in the app menu and choose **All books** or **This book**.
 - **Read along** and **Read ebook** sit side by side on the book screen.

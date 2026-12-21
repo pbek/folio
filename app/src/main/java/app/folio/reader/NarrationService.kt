@@ -70,6 +70,30 @@ internal object ListeningRoom {
 
     fun isClearingAudio(id: String) = id in clearingAudio
 
+    fun refreshSavedPlayback(current: Book, storage: BookStorage, positionChanged: Boolean) {
+        val playerService = service
+        if (playerService != null && playerService.hasLoaded(current.id)) {
+            if (positionChanged) playerService.reloadProgress(current.id)
+            else playerService.reloadSpeed(current.id)
+        } else if (book.value?.id == current.id) {
+            val saved = storage.position(current)
+            val index = current.timeline.index(saved)
+            val position = current.timeline.position(index)
+            val voice = storage.availableVoice(current)
+            playback.value = Playback(
+                chapter = position.chapter,
+                passage = position.passage,
+                finished = saved.finished,
+                canSkipBack = index > 0,
+                canSkipForward = index < current.timeline.size - 1,
+                speed = storage.speed(current),
+                voice = voice,
+                passageOffsetMs = if (voice == storage.voice(current)) saved.offsetMs else 0,
+                canReturnFromBookmark = storage.hasBookmarkReturn(current),
+            )
+        }
+    }
+
     suspend fun clearAudio(context: Context, id: String) = withContext(Dispatchers.Main.immediate + NonCancellable) {
         check(clearingAudio.add(id))
         try {
@@ -436,6 +460,8 @@ class NarrationService : MediaSessionService() {
         if (book?.id == id) save()
     }
 
+    internal fun hasLoaded(id: String): Boolean = book?.id == id
+
     internal fun listeningPosition(id: String): BookPosition? =
         book?.takeIf { it.id == id }?.let(::currentPosition)
 
@@ -461,6 +487,7 @@ class NarrationService : MediaSessionService() {
     internal fun reloadSpeed(id: String) {
         val current = book?.takeIf { it.id == id } ?: return
         player.setPlaybackSpeed(storage.speed(current))
+        publish()
     }
 
     private fun loadProgress(current: Book) {

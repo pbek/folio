@@ -59,6 +59,44 @@ class CalibreSyncTest {
         }
     }
 
+    @Test fun restoredPositionUpdatesPausedPlaybackWithoutStartingNarration() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val books = BookStorage(context)
+        val book = Book("Sync test", "Author", listOf(
+            Chapter("First", listOf(Passage("Some text.", 0))),
+            Chapter("Second", listOf(Passage("More text.", 0), Passage("More still.", 0))),
+        ), id = "calibre-sync-paused-test")
+        val before = books.syncSnapshot(book.id)
+        val remote = JSONObject()
+            .put("listening", JSONObject().put("position", "1:1:500:false").put("voice", heartVoice.id))
+            .put("speed", "1.15")
+        var refreshed = Playback()
+        try {
+            books.applySyncSnapshot(book, before, remote)
+            instrumentation.runOnMainSync {
+                val previouslySelected = ListeningRoom.book.value
+                val previousPlayback = ListeningRoom.playback.value
+                try {
+                    ListeningRoom.book.value = book
+                    ListeningRoom.playback.value = Playback()
+                    ListeningRoom.refreshSavedPlayback(book, books, positionChanged = true)
+                    refreshed = ListeningRoom.playback.value
+                } finally {
+                    ListeningRoom.book.value = previouslySelected
+                    ListeningRoom.playback.value = previousPlayback
+                }
+            }
+            assertEquals(1, refreshed.chapter)
+            assertEquals(1, refreshed.passage)
+            assertEquals(500L, refreshed.passageOffsetMs)
+            assertEquals(1.15f, refreshed.speed)
+            assertFalse(refreshed.playRequested)
+        } finally {
+            books.applySyncSnapshot(book, remote, before)
+        }
+    }
+
     @Test fun independentOfflineEditsAndDeletionsMerge() {
         val base = JSONObject()
             .put("speed", "1.0")
