@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Turn on **Show finished books** in **Continue reading** to browse and reopen completed Calibre-Web books.
 - Mark a book unfinished from its library menu without losing your place. The change syncs to Calibre-Web, including its native Read flag if enabled.
 - See which books in the offline library came from Calibre-Web, a local file, or the built-in sample.
 - Opt in to marking finished Folio books as **Read** on Calibre-Web so you can find them with its **Read Status** filter.

@@ -133,9 +133,10 @@ internal class CalibreSync(context: Context) {
     data class RemoteBook(val entry: CatalogEntry, val id: Int, val data: JSONObject?) {
         val epubId: String? get() = data?.optJSONObject("book")?.optString("epub")?.takeIf(epubHash::matches)
         val inProgress: Boolean get() = epubId != null && data?.optJSONObject("book")?.optString("status") == "reading"
+        val finished: Boolean get() = epubId != null && data?.optJSONObject("book")?.optString("status") == "finished"
     }
 
-    suspend fun continuing(): List<RemoteBook> = io {
+    suspend fun readingList(): List<RemoteBook> = io {
         val catalog = catalog()
         try {
             syncGlobal(catalog)
@@ -144,7 +145,8 @@ internal class CalibreSync(context: Context) {
         } catch (failure: Exception) {
             rememberError(null, failure)
         }
-        catalog.filter { it.inProgress }.sortedByDescending { it.data?.optJSONObject("book")?.optLong("modified") }
+        catalog.filter { it.inProgress || it.finished }
+            .sortedByDescending { it.data?.optJSONObject("book")?.optLong("modified") }
     }
 
     suspend fun import(catalog: EbookSource, entry: CatalogEntry): Book {
@@ -192,6 +194,7 @@ internal class CalibreSync(context: Context) {
         withContext(Dispatchers.Main.immediate) {
             if (linkedBookId(epubId) == remote.id && books.hasEpub(epubId)) books.setFinished(epubId, finished = true)
         }
+        remote.copy(data = record)
     }
 
     suspend fun push(epubId: String?): Boolean = io {
