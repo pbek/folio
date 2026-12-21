@@ -41,6 +41,7 @@ internal fun LibraryScreen(
     var pendingImport by remember { mutableStateOf<Pair<Book, BookProgress>?>(null) }
     var audioDialog by remember { mutableStateOf<LibraryBook?>(null) }
     var removeDialog by remember { mutableStateOf<LibraryBook?>(null) }
+    var finishDialog by remember { mutableStateOf<LibraryBook?>(null) }
     var removing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -247,6 +248,16 @@ internal fun LibraryScreen(
             dismissButton = { TextButton({ removeDialog = null }) { Text("Cancel") } },
         )
     }
+    finishDialog?.let { entry ->
+        MarkFinishedDialog(
+            message = "Mark ${entry.title} as finished? Your reading and listening positions will be kept.",
+            onDismiss = { finishDialog = null },
+            onConfirm = {
+                finishDialog = null
+                books.markFinished(entry.id)
+            },
+        )
+    }
     FolioScreen {
         FolioTopBar(back = close, backEnabled = !removing) {
             FolioOutlinedButton(
@@ -402,7 +413,7 @@ internal fun LibraryScreen(
                                         enabled = !finished && entry.chapters > 0,
                                         onClick = {
                                             expanded = false
-                                            books.markFinished(entry.id)
+                                            finishDialog = entry
                                         },
                                     )
                                     DropdownMenuItem(
@@ -441,4 +452,18 @@ internal fun LibraryScreen(
             }
         }
     }
+}
+
+@Composable
+internal fun MarkFinishedDialog(message: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    FolioDialog(
+        onDismiss = onDismiss,
+        title = "Mark finished?",
+        icon = FolioIcon.Check,
+        text = {
+            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        },
+        confirmButton = { Button(onConfirm) { Text("Mark finished") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }

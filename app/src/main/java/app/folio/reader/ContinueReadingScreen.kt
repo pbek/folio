@@ -21,6 +21,7 @@ internal fun ContinueReadingScreen(close: () -> Unit, open: (Book) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var opening by remember { mutableStateOf<Int?>(null) }
+    var finishDialog by remember { mutableStateOf<CalibreSync.RemoteBook?>(null) }
     var revision by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
@@ -44,6 +45,29 @@ internal fun ContinueReadingScreen(close: () -> Unit, open: (Book) -> Unit) {
         }
     }
     BackHandler { if (opening == null) close() }
+    finishDialog?.let { remote ->
+        MarkFinishedDialog(
+            message = "Mark ${remote.entry.title} as finished on Calibre-Web and remove it from Continue reading.",
+            onDismiss = { finishDialog = null },
+            onConfirm = {
+                finishDialog = null
+                opening = remote.id
+                error = null
+                scope.launch {
+                    try {
+                        sync.markFinished(remote)
+                        entries = entries?.filterNot { it.id == remote.id }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        error = message(failure)
+                    } finally {
+                        opening = null
+                    }
+                }
+            },
+        )
+    }
     FolioScreen {
         FolioTopBar(close, backEnabled = opening == null) {
             TextButton({ revision++ }, enabled = !loading && opening == null) { Text("Refresh") }
@@ -94,22 +118,7 @@ internal fun ContinueReadingScreen(close: () -> Unit, open: (Book) -> Unit) {
                         }
                     }
                     TextButton(
-                        onClick = {
-                            opening = remote.id
-                            error = null
-                            scope.launch {
-                                try {
-                                    sync.markFinished(remote)
-                                    entries = entries?.filterNot { it.id == remote.id }
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (failure: Exception) {
-                                    error = message(failure)
-                                } finally {
-                                    opening = null
-                                }
-                            }
-                        },
+                        onClick = { finishDialog = remote },
                         enabled = opening == null && !loading,
                     ) { Text("Mark finished") }
                 }
