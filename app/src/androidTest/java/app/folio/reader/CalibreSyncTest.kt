@@ -7,12 +7,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CalibreSyncTest {
+    @Test fun showsTheServerReasonWhenMetadataWriteFailsDespiteHttp200() {
+        val reply = JSONObject().put("success", false).put("msg", "Database error: attempt to write a readonly database")
+        val failure = assertThrows(IllegalStateException::class.java) {
+            checkCalibreMetadataWrite(200, reply.toString())
+        }
+        assertTrue(failure.message.orEmpty().contains("attempt to write a readonly database"))
+        checkCalibreMetadataWrite(200, """{"success":true}""")
+    }
+
     @Test fun metadataRestoresSeparatePositionsBookmarksVoiceAndPronunciation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val book = Book("Sync test", "Author", listOf(Chapter("Chapter", listOf(Passage("Some text.", 0)))),

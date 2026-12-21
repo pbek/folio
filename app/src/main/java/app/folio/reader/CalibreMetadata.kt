@@ -28,6 +28,15 @@ internal fun decodeFolioMetadata(token: String): JSONObject {
     return JSONObject(Base64.getUrlDecoder().decode(token.substringAfter(':')).toString(Charsets.UTF_8))
 }
 
+internal fun checkCalibreMetadataWrite(code: Int, body: String) {
+    val reply = runCatching { JSONObject(body) }.getOrNull()
+    if (code == 200 && reply?.optBoolean("success") == true) return
+    val detail = (reply?.opt("msg") as? String)?.let { Jsoup.parseBodyFragment(it).text().take(240) }
+        ?.takeIf(String::isNotBlank)
+    error(if (detail == null) "Calibre-Web couldn’t save the Folio custom field (HTTP $code)."
+        else "Calibre-Web couldn’t save the Folio custom field: $detail")
+}
+
 /** Calibre-Web's metadata editor uses a form login, a session cookie and a CSRF token. */
 internal class CalibreMetadata(private val base: URI, private val server: CalibreWebServer) {
     private val cookies = CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER)
@@ -67,9 +76,7 @@ internal class CalibreMetadata(private val base: URI, private val server: Calibr
         }
         val payload = JSONObject().put("pk", JSONArray().put(field.bookId)).put("value", value)
         val response = request("ajax/editbooks/${field.name}", payload.toString(), "application/json", latest.csrf)
-        check(response.code == 200 && JSONObject(response.body).optBoolean("success")) {
-            "Calibre-Web couldn’t save the Folio custom field (HTTP ${response.code})."
-        }
+        checkCalibreMetadataWrite(response.code, response.body)
         check(field(field.bookId).value == value) { "Calibre-Web didn’t preserve the Folio data after saving." }
     }
 

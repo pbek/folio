@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
         var menuOpen by remember { mutableStateOf(false) }
         var aboutOpen by rememberSaveable { mutableStateOf(false) }
         var settingsTransferOpen by rememberSaveable { mutableStateOf(false) }
+        var calibreSyncOpen by rememberSaveable { mutableStateOf(false) }
         fun showBook(value: Book) {
             books.select(value)
             ListeningRoom.book.value = value
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity() {
                 menuOpen = false
                 aboutOpen = false
                 settingsTransferOpen = false
+                calibreSyncOpen = false
                 importError = null
                 try {
                     val imported = books.import(epub)
@@ -236,6 +238,12 @@ class MainActivity : ComponentActivity() {
                             onClick = { menuOpen = false; pronunciationsOpen = true },
                         )
                         DropdownMenuItem(
+                            text = { Text("Calibre-Web sync") },
+                            leadingIcon = { FolioGlyph(FolioIcon.Server, colors.primary, Modifier.size(18.dp)) },
+                            enabled = !loading,
+                            onClick = { menuOpen = false; calibreSyncOpen = true },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Transfer settings") },
                             leadingIcon = { FolioGlyph(FolioIcon.Clipboard, colors.primary, Modifier.size(18.dp)) },
                             onClick = { menuOpen = false; settingsTransferOpen = true },
@@ -304,6 +312,7 @@ class MainActivity : ComponentActivity() {
         }
         if (aboutOpen) AboutDialog { aboutOpen = false }
         if (settingsTransferOpen) SettingsTransferDialog(books) { settingsTransferOpen = false }
+        if (calibreSyncOpen) CalibreSyncDialog(book) { calibreSyncOpen = false }
     }
 }
 

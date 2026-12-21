@@ -1,6 +1,7 @@
 package app.folio.reader
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -13,6 +14,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.io.IOException
+import java.net.URI
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -88,6 +90,49 @@ internal class CalibreSync(context: Context) {
 
     val enabled: Boolean get() = source != null
 
+    data class Status(val lastSuccess: Long, val error: String?)
+
+    fun linkedBookId(epubId: String): Int? = prefs.getInt(linkKey(epubId), 0).takeIf { it > 0 }
+
+    fun bookPage(id: Int): URI = requireNotNull(source).base.resolve("book/$id")
+
+    fun status(epubId: String?): Status =
+        Status(prefs.getLong(successKey(epubId), 0), prefs.getString(errorKey(epubId), null))
+
+    fun observeStatus(onChanged: () -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key.startsWith(errorKey("")) || key.startsWith(successKey("")) ||
+                key.startsWith(linkKey(""))) onChanged()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    suspend fun syncNow(book: Book?) {
+        if (book != null) {
+            val id = linkedBookId(book.id)
+            if (id != null) {
+                attempt(book.id) {
+                    ListeningRoom.service?.savePosition(book.id)
+                    io { syncBook(id, book.id, book) }
+                }
+            }
+        }
+        attempt(null) {
+            if (!push(null)) schedule(context, null)
+        }
+    }
+
+    private suspend fun attempt(epubId: String?, sync: suspend () -> Unit) {
+        try {
+            sync()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            rememberError(epubId, failure)
+        }
+    }
+
     data class RemoteBook(val entry: CatalogEntry, val id: Int, val data: JSONObject?) {
         val epubId: String? get() = data?.optJSONObject("book")?.optString("epub")?.takeIf(epubHash::matches)
         val inProgress: Boolean get() = epubId != null && data?.optJSONObject("book")?.optString("status") == "reading"
@@ -111,12 +156,8 @@ internal class CalibreSync(context: Context) {
         val id = source.bookId(entry) ?: return book
         prefs.edit { putInt(linkKey(book.id), id) }
         // The normal catalog still opens the book if metadata sync is temporarily unavailable.
-        try {
+        attempt(book.id) {
             io { syncBook(id, book.id, book) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            rememberError(book.id, failure)
         }
         return book
     }
@@ -145,12 +186,8 @@ internal class CalibreSync(context: Context) {
     }
 
     suspend fun push(epubId: String?): Boolean = io {
-        val updated = if (epubId == null) syncGlobal(catalog()) else {
-            val id = prefs.getInt(linkKey(epubId), 0)
-            if (id > 0) syncBook(id, epubId, null) else true
-        }
-        prefs.edit { remove(errorKey(epubId)) }
-        updated
+        if (epubId == null) syncGlobal(catalog())
+        else linkedBookId(epubId)?.let { syncBook(it, epubId, null) } ?: true
     }
 
     fun rememberError(id: String?, error: Exception) {
@@ -167,7 +204,7 @@ internal class CalibreSync(context: Context) {
     private suspend fun catalog(): List<RemoteBook> {
         val catalog = requireNotNull(source)
         var url = catalog.base.resolve("opds/books/letter/00")
-        val visited = mutableSetOf<java.net.URI>()
+        val visited = mutableSetOf<URI>()
         val results = mutableListOf<RemoteBook>()
         while (visited.add(url)) {
             val page = catalog.browse(url)
@@ -217,7 +254,7 @@ internal class CalibreSync(context: Context) {
                 }
             }
         } else rememberBase(name, local, merged)
-        prefs.edit { remove(errorKey(epubId)) }
+        recordSuccess(epubId)
         return open != null || sameSyncValue(local, books.syncSnapshot(epubId))
     }
 
@@ -225,7 +262,10 @@ internal class CalibreSync(context: Context) {
         val local = pronunciations.snapshot(null)
         val existing = catalog.filter { it.data?.has("globalPronunciations") == true }
             .maxWithOrNull(compareBy<RemoteBook> { it.data?.optLong("globalModified") ?: 0 }.thenBy { it.id })
-        if (existing == null && local.length() == 0) return true
+        if (existing == null && local.length() == 0) {
+            recordSuccess(null)
+            return sameSyncValue(local, pronunciations.snapshot(null))
+        }
         val anchor = existing ?: catalog.minByOrNull { it.id }
             ?: error("Add an EPUB to Calibre-Web before syncing all-books pronunciations.")
         val client = metadata()
@@ -252,7 +292,7 @@ internal class CalibreSync(context: Context) {
             rememberBase(name, merged, merged)
             sameSyncValue(restored, merged)
         }
-        prefs.edit { remove(errorKey(null)) }
+        recordSuccess(null)
         return updated
     }
 
@@ -274,6 +314,14 @@ internal class CalibreSync(context: Context) {
 
     private fun linkKey(id: String) = "link:$scope:$id"
     private fun errorKey(id: String?) = "error:$scope:${id ?: "global"}"
+    private fun successKey(id: String?) = "success:$scope:${id ?: "global"}"
+
+    private fun recordSuccess(id: String?) {
+        prefs.edit {
+            putLong(successKey(id), System.currentTimeMillis())
+            remove(errorKey(id))
+        }
+    }
 
     private fun metadata(): CalibreMetadata {
         val server = requireNotNull(server)
