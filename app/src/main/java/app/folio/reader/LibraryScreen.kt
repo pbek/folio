@@ -41,7 +41,7 @@ internal fun LibraryScreen(
     var pendingImport by remember { mutableStateOf<Pair<Book, BookProgress>?>(null) }
     var audioDialog by remember { mutableStateOf<LibraryBook?>(null) }
     var removeDialog by remember { mutableStateOf<LibraryBook?>(null) }
-    var finishDialog by remember { mutableStateOf<LibraryBook?>(null) }
+    var finishDialog by remember { mutableStateOf<Pair<LibraryBook, Boolean>?>(null) }
     var removing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -248,13 +248,15 @@ internal fun LibraryScreen(
             dismissButton = { TextButton({ removeDialog = null }) { Text("Cancel") } },
         )
     }
-    finishDialog?.let { entry ->
+    finishDialog?.let { (entry, finished) ->
+        val status = if (finished) "finished" else "unfinished"
         MarkFinishedDialog(
-            message = "Mark ${entry.title} as finished? Your reading and listening positions will be kept.",
+            message = "Mark ${entry.title} as $status? Your reading and listening positions will be kept.",
+            finished = finished,
             onDismiss = { finishDialog = null },
             onConfirm = {
                 finishDialog = null
-                books.markFinished(entry.id)
+                books.setFinished(entry.id, finished)
             },
         )
     }
@@ -412,12 +414,12 @@ internal fun LibraryScreen(
                                         )
                                     }
                                     DropdownMenuItem(
-                                        text = { Text("Mark finished") },
+                                        text = { Text(if (finished) "Mark unfinished" else "Mark finished") },
                                         leadingIcon = { FolioGlyph(FolioIcon.Check, colors.onSurfaceVariant, Modifier.size(19.dp)) },
-                                        enabled = !finished && entry.chapters > 0,
+                                        enabled = finished || entry.chapters > 0,
                                         onClick = {
                                             expanded = false
-                                            finishDialog = entry
+                                            finishDialog = entry to !finished
                                         },
                                     )
                                     DropdownMenuItem(
@@ -459,15 +461,21 @@ internal fun LibraryScreen(
 }
 
 @Composable
-internal fun MarkFinishedDialog(message: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun MarkFinishedDialog(
+    message: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    finished: Boolean = true,
+) {
+    val action = if (finished) "Mark finished" else "Mark unfinished"
     FolioDialog(
         onDismiss = onDismiss,
-        title = "Mark finished?",
+        title = "$action?",
         icon = FolioIcon.Check,
         text = {
             Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         },
-        confirmButton = { Button(onConfirm) { Text("Mark finished") } },
+        confirmButton = { Button(onConfirm) { Text(action) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
 }

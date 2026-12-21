@@ -185,10 +185,11 @@ Folio needs the same EPUB edition to restore exact positions. Custom columns
 are shared library metadata, so other users may see or edit this information.
 
 To find finished Folio books in Calibre-Web’s **Advanced Search → Read
-Status** filter, turn on **Mark finished books as Read on Calibre-Web** in
-Folio’s **Server** settings. Folio sets the native **Read** flag when a
-finished book next syncs. Calibre-Web normally keeps this flag per account;
-if your server links it to a custom column, it is shared across users.
+Status** filter, turn on **Update Calibre-Web Read status** in Folio’s
+**Server** settings. Folio sets the native **Read** flag when a finished book
+syncs and clears it when you mark a book unfinished. Calibre-Web normally
+keeps this flag per account; if your server links it to a custom column,
+it is shared across users.
 
 ## Verify
 

@@ -430,21 +430,25 @@ internal class BookStorage(private val context: Context) {
 
     fun save(book: Book, position: BookPosition) {
         val id = book.id
+        val wasAtEnd = savedPosition(id)?.finished == true
         // Preserve completions saved by older versions when playback starts again.
-        val finished = position.finished || (prefs.getString("syncReadingStatus:$id", null) == null &&
-            savedPosition(id)?.finished == true)
+        val finished = (position.finished && !wasAtEnd) || (wasAtEnd && prefs.getString("syncReadingStatus:$id", null) == null)
         prefs.edit {
             putString("position:$id", position.serialized())
             if (finished) putString("syncReadingStatus:$id", "finished")
         }
     }
 
-    fun isFinished(id: String): Boolean =
-        prefs.getString("syncReadingStatus:$id", null) == "finished" || savedPosition(id)?.finished == true
+    fun isFinished(id: String): Boolean = when (prefs.getString("syncReadingStatus:$id", null)) {
+        "finished" -> true
+        "unfinished" -> false
+        else -> savedPosition(id)?.finished == true
+    }
 
-    fun markFinished(id: String) {
-        if (prefs.getString("syncReadingStatus:$id", null) == "finished") return
-        prefs.edit { putString("syncReadingStatus:$id", "finished") }
+    fun setFinished(id: String, finished: Boolean) {
+        val status = if (finished) "finished" else "unfinished"
+        if (prefs.getString("syncReadingStatus:$id", null) == status) return
+        prefs.edit { putString("syncReadingStatus:$id", status) }
         syncChanged(id)
     }
 
@@ -488,7 +492,7 @@ internal class BookStorage(private val context: Context) {
         }
         if (!sameSyncValue(before.opt("readingStatus"), state.opt("readingStatus"))) {
             val status = state.opt("readingStatus") as? String
-            require(status == null || status == "finished") { "The synced reading status isn’t valid." }
+            require(status == null || status == "finished" || status == "unfinished") { "The synced reading status isn’t valid." }
             edit.putString("syncReadingStatus:$id", status)
         }
         for (key in listOf("readingLocation", "bookmarks", "ebookBookmarks")) {

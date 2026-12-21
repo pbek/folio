@@ -295,7 +295,7 @@ private fun CalibreServerDialog(
                                 .toggleable(mirrorReadStatus, role = Role.Switch) { mirrorReadStatus = it },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Mark finished books as Read on Calibre-Web", Modifier.weight(1f))
+                            Text("Update Calibre-Web Read status", Modifier.weight(1f))
                             Switch(mirrorReadStatus, onCheckedChange = null)
                         }
                     }

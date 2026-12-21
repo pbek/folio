@@ -185,12 +185,12 @@ internal class CalibreSync(context: Context) {
         val current = record.getJSONObject("book")
         check(current.getString("epub") == epubId) { "The EPUB for this book changed." }
         // Keep this book in Continue reading if setting the native read flag fails.
-        mirrorReadStatus(client, field, epubId)
+        mirrorReadStatus(client, field, epubId, finished = true)
         current.getJSONObject("state").put("readingStatus", "finished")
         current.put("status", "finished").put("modified", System.currentTimeMillis())
         client.write(field, encodeFolioMetadata(record))
         withContext(Dispatchers.Main.immediate) {
-            if (linkedBookId(epubId) == remote.id && books.hasEpub(epubId)) books.markFinished(epubId)
+            if (linkedBookId(epubId) == remote.id && books.hasEpub(epubId)) books.setFinished(epubId, finished = true)
         }
     }
 
@@ -242,14 +242,19 @@ internal class CalibreSync(context: Context) {
         val local = books.syncSnapshot(epubId)
         val merged = merge(name, local, remote)
         // Older clients recorded completion only in the listening position.
-        if (remote.optJSONObject("listening")?.optString("position")?.endsWith(":true") == true) {
+        if (!merged.has("readingStatus") && !remote.has("readingStatus") &&
+            remote.optJSONObject("listening")?.optString("position")?.endsWith(":true") == true) {
             merged.put("readingStatus", "finished")
         }
-        val finished = merged.optString("readingStatus") == "finished" ||
-            merged.optJSONObject("listening")?.optString("position")?.endsWith(":true") == true
-        if (!sameSyncValue(merged, remote)) {
+        val finished = when (merged.optString("readingStatus")) {
+            "finished" -> true
+            "unfinished" -> false
+            else -> merged.optJSONObject("listening")?.optString("position")?.endsWith(":true") == true
+        }
+        val status = if (finished) "finished" else "reading"
+        if (!sameSyncValue(merged, remote) || (current != null && current.optString("status") != status)) {
             record.put("book", JSONObject().put("epub", epubId).put("state", merged)
-                .put("status", if (finished) "finished" else "reading").put("modified", System.currentTimeMillis()))
+                .put("status", status).put("modified", System.currentTimeMillis()))
             client.write(field, encodeFolioMetadata(record))
         }
         if (open != null) {
@@ -268,17 +273,19 @@ internal class CalibreSync(context: Context) {
                 }
             }
         } else rememberBase(name, local, merged)
-        if (finished) mirrorReadStatus(client, field, epubId)
+        if (finished || merged.optString("readingStatus") == "unfinished") mirrorReadStatus(client, field, epubId, finished)
         recordSuccess(epubId)
         return open != null || sameSyncValue(local, books.syncSnapshot(epubId))
     }
 
-    private fun mirrorReadStatus(client: CalibreMetadata, field: CalibreMetadata.Field, epubId: String) {
+    private fun mirrorReadStatus(client: CalibreMetadata, field: CalibreMetadata.Field, epubId: String, finished: Boolean) {
         if (server?.mirrorReadStatus != true) return
         val key = "nativeRead:$scope:$epubId"
-        if (prefs.getInt(key, 0) == field.bookId) return
-        client.markRead(field)
-        prefs.edit { putInt(key, field.bookId) }
+        // Positive IDs record Read; negative IDs record Unread.
+        val mirrored = if (finished) field.bookId else -field.bookId
+        if (prefs.getInt(key, 0) == mirrored) return
+        client.setRead(field, read = finished)
+        prefs.edit { putInt(key, mirrored) }
     }
 
     private suspend fun syncGlobal(catalog: List<RemoteBook>): Boolean {
