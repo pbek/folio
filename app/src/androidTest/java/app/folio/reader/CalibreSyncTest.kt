@@ -158,7 +158,7 @@ class CalibreSyncTest {
         val title = "Sync removal ${UUID.randomUUID()}"
         val epub = demoEpub(title, title, "Folio", listOf("Chapter one" to listOf("An open book.")),
             listOf(title), "#51445F", "#17182C")
-        val book = books.import { epub.inputStream() }
+        val book = books.import(BookOrigin.CalibreWeb) { epub.inputStream() }
         val prefs = context.getSharedPreferences("books", Context.MODE_PRIVATE)
         val syncPrefs = context.getSharedPreferences("calibreSync", Context.MODE_PRIVATE)
         val link = "link:test-server:${book.id}"
@@ -166,6 +166,9 @@ class CalibreSyncTest {
         val oldSelection = prefs.getString("lastBook", null)
         val audio = File(context.filesDir, "narration/${book.id}/cached.wav")
         try {
+            assertEquals(BookOrigin.CalibreWeb, books.library().single { it.id == book.id }.origin)
+            prefs.edit().remove("origin:${book.id}").apply()
+            assertEquals(BookOrigin.Unknown, books.library().single { it.id == book.id }.origin)
             books.select(book)
             val synced = JSONObject()
                 .put("opened", true)
@@ -175,6 +178,7 @@ class CalibreSyncTest {
             books.applySyncSnapshot(book, books.syncSnapshot(book.id), synced)
             val baseline = JSONObject().put("local", synced).put("remote", synced)
             syncPrefs.edit().putInt(link, 1).putString(base, baseline.toString()).apply()
+            assertEquals(BookOrigin.CalibreWeb, books.library().single { it.id == book.id }.origin)
             audio.parentFile!!.mkdirs()
             audio.writeText("cached narration")
 
@@ -189,6 +193,8 @@ class CalibreSyncTest {
             assertFalse(syncPrefs.contains(base))
 
             val downloadedAgain = books.import { epub.inputStream() }
+            books.import(BookOrigin.CalibreWeb) { epub.inputStream() }
+            assertEquals(BookOrigin.LocalFile, books.library().single { it.id == book.id }.origin)
             assertNull(books.savedPosition(downloadedAgain.id))
             assertNull(books.readingLocation(downloadedAgain.id))
             val local = books.syncSnapshot(downloadedAgain.id)

@@ -148,7 +148,7 @@ internal class CalibreSync(context: Context) {
     }
 
     suspend fun import(catalog: EbookSource, entry: CatalogEntry): Book {
-        val book = books.import { catalog.download(entry) }
+        val book = books.import(BookOrigin.CalibreWeb) { catalog.download(entry) }
         if (catalog.root != source?.root) return book
         val id = source.bookId(entry) ?: return book
         // The normal catalog still opens the book if metadata sync is temporarily unavailable.
@@ -167,7 +167,7 @@ internal class CalibreSync(context: Context) {
         val catalog = requireNotNull(source)
         val epubId = requireNotNull(remote.epubId)
         val book = if (books.hasEpub(epubId)) books.openSaved(epubId)
-            else books.import { catalog.download(remote.entry) }
+            else books.import(BookOrigin.CalibreWeb) { catalog.download(remote.entry) }
         check(book.id == epubId) { "The EPUB on Calibre-Web changed. It can’t resume this saved position." }
         io {
             check(books.hasEpub(book.id)) { "This EPUB was removed from the offline library." }
@@ -377,6 +377,11 @@ internal class CalibreSync(context: Context) {
         private var session: Pair<CalibreWebServer, CalibreMetadata>? = null
 
         private fun preferences(context: Context) = context.getSharedPreferences("calibreSync", Context.MODE_PRIVATE)
+
+        fun linkedEpubIds(context: Context): Set<String> = preferences(context).all.keys.asSequence()
+            .filter { it.startsWith("link:") }
+            .map { it.substringAfterLast(':') }
+            .toSet()
 
         suspend fun forgetLocalBook(context: Context, epubId: String) = withContext(Dispatchers.IO) {
             lock.withLock {

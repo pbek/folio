@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- See which books in the offline library came from Calibre-Web, a local file, or the built-in sample.
 - Opt in to marking finished Folio books as **Read** on Calibre-Web so you can find them with its **Read Status** filter.
 - Confirm before marking a book finished from its library menu or **Continue reading**. Finishing narration still marks it automatically. Finished status syncs to Calibre-Web and stays set if you listen again.
 - Remove books from the offline library to delete Folio’s EPUB copy, generated audio, and local progress. Progress already synced to Calibre-Web is kept.

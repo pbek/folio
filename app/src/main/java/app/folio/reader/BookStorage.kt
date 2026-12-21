@@ -27,7 +27,15 @@ internal data class LibraryBook(
     val author: String,
     val chapters: Int,
     val position: BookPosition?,
+    val origin: BookOrigin,
 )
+
+internal enum class BookOrigin(val label: String) {
+    LocalFile("Local file"),
+    CalibreWeb("Calibre-Web"),
+    Sample("Sample book"),
+    Unknown("Source unknown"),
+}
 
 internal class BookStorage(private val context: Context) {
     private val prefs = context.getSharedPreferences("books", Context.MODE_PRIVATE)
@@ -195,6 +203,7 @@ internal class BookStorage(private val context: Context) {
 
     private suspend fun readLibrary(): List<LibraryBook> = withContext(Dispatchers.IO) {
         pruneAudio()
+        val linkedEpubIds = CalibreSync.linkedEpubIds(context)
         val epubBooks = folder.listFiles().orEmpty()
             .filter { it.isFile && it.extension == "epub" && hash.matches(it.nameWithoutExtension) }
             .sortedByDescending { prefs.getLong("opened:${it.nameWithoutExtension}", it.lastModified()) }
@@ -207,25 +216,32 @@ internal class BookStorage(private val context: Context) {
                     null
                 }
                 val bookmark = savedPosition(id)
+                val origin = savedOrigin(id) ?: if (id in linkedEpubIds) BookOrigin.CalibreWeb else BookOrigin.Unknown
                 if (metadata != null) {
-                    LibraryBook(id, metadata.optString("title"), metadata.optString("author"), metadata.optInt("chapters"), bookmark)
+                    LibraryBook(id, metadata.optString("title"), metadata.optString("author"),
+                        metadata.optInt("chapters"), bookmark, origin)
                 } else {
                     // Populate the index for EPUBs imported by older versions.
                     try {
                         val book = openSaved(id)
-                        LibraryBook(id, book.title, book.author, book.chapters.size, bookmark)
+                        LibraryBook(id, book.title, book.author, book.chapters.size, bookmark, origin)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
                         android.util.Log.w("Folio", "Could not index a saved EPUB", failure)
-                        LibraryBook(id, "Unreadable EPUB", "This offline copy could not be opened.", 0, bookmark)
+                        LibraryBook(id, "Unreadable EPUB", "This offline copy could not be opened.", 0, bookmark, origin)
                     }
                 }
             }
         if (prefs.contains("opened:${sampleBook.id}")) {
             epubBooks + LibraryBook(sampleBook.id, sampleBook.title, sampleBook.author,
-                sampleBook.chapters.size, savedPosition(sampleBook.id))
+                sampleBook.chapters.size, savedPosition(sampleBook.id), BookOrigin.Sample)
         } else epubBooks
+    }
+
+    private fun savedOrigin(id: String): BookOrigin? {
+        val saved = prefs.getString("origin:$id", null)
+        return BookOrigin.entries.firstOrNull { it.name == saved }
     }
 
     private fun index(book: Book) {
@@ -532,7 +548,10 @@ internal class BookStorage(private val context: Context) {
         context.contentResolver.openInputStream(uri) ?: error("This file could not be read.")
     }
 
-    suspend fun import(stream: suspend () -> InputStream): Book = withContext(Dispatchers.IO) {
+    suspend fun import(
+        origin: BookOrigin = BookOrigin.LocalFile,
+        stream: suspend () -> InputStream,
+    ): Book = withContext(Dispatchers.IO) {
         val temp = File.createTempFile("import-", ".epub", folder)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -553,8 +572,15 @@ internal class BookStorage(private val context: Context) {
             val id = digest.digest().joinToString("") { "%02x".format(it) }
             val saved = File(folder, "$id.epub")
             libraryChanges.withLock {
-                val book = openBook(context, Uri.fromFile(if (saved.isFile) saved else temp), id)
-                check(saved.isFile || temp.renameTo(saved)) { "Folio could not save this EPUB." }
+                val alreadySaved = saved.isFile
+                val book = openBook(context, Uri.fromFile(if (alreadySaved) saved else temp), id)
+                check(alreadySaved || temp.renameTo(saved)) { "Folio could not save this EPUB." }
+                if (!alreadySaved || savedOrigin(id) == null) {
+                    val knownOrigin = if (alreadySaved && id in CalibreSync.linkedEpubIds(context)) {
+                        BookOrigin.CalibreWeb
+                    } else origin
+                    prefs.edit { putString("origin:$id", knownOrigin.name) }
+                }
                 index(book)
                 book
             }

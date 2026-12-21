@@ -368,6 +368,10 @@ internal fun LibraryScreen(
                                     entry.author, style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
+                                Text(
+                                    entry.origin.label, style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant,
+                                )
                                 val position = entry.position
                                 Text(
                                     when {
