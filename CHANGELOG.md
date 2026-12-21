@@ -6,6 +6,7 @@
 - Add and preview custom Kokoro pronunciations without changing the text you read. Open **Pronunciations** in the app menu and choose **All books** or **This book**.
 - **Read along** and **Read ebook** sit side by side on the book screen.
 - Skip narration forward or backward by chapter or passage from **Read along**.
+- Skip footnote and endnote reference numbers and marked printed page numbers during EPUB narration, including numbered note links in older EPUBs.
 - Copy all-books pronunciations, favorite narrators, and ebook appearance through the clipboard from **Transfer settings** in the app menu. When pasting, choose which categories to restore.
 
 ## [2026.12.2]

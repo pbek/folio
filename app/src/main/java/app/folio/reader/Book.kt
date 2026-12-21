@@ -156,9 +156,16 @@ internal suspend fun Publication.narrationBody(link: Link): Element? {
     return bytes.inputStream().use { Jsoup.parse(it, null, "").body() }
 }
 
+private const val LOCAL_LINK_FRAGMENT = "(?i)^(?![a-z][a-z0-9+.-]*:|//)[^#]*#"
+
 internal fun Element.ignoredNarrationElements() = select(
-    "script, style, nav, [hidden], [aria-hidden=true], [role=doc-noteref], " +
-        "[role=doc-footnote], [epub:type=noteref], [epub:type=footnote]",
+    "script, style, nav, [hidden], [aria-hidden=true], " +
+        "[role~=(^|\\s)doc-(noteref|footnote|pagebreak)(\\s|$)], " +
+        "[epub:type~=(^|\\s)(noteref|footnote|pagebreak)(\\s|$)], " +
+        ".noteref, .footnote-ref, .footnoteref, a.fnanchor, .pagenum, .page-number, " +
+        // Older EPUBs may identify notes only through a numbered link and its target.
+        "a[href~=${LOCAL_LINK_FRAGMENT}(?:note|endnote|footnote|fn|_?ftn)[_-]?\\d+(?:[_-]\\d+)*$]:matches(^\\d+$), " +
+        ".endnotes a[href~=${LOCAL_LINK_FRAGMENT}mark\\d+_\\d+$]:matches(^\\d+\\.?$)",
 )
 
 internal fun Element.narrationParagraphs(): List<Element> =
