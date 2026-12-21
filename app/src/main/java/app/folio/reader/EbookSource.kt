@@ -19,7 +19,13 @@ internal interface EbookSource {
     suspend fun download(book: CatalogEntry): InputStream
 }
 
-internal data class CatalogEntry(val title: String, val author: String, val link: URI, val epub: Boolean)
+internal data class CatalogEntry(
+    val title: String,
+    val author: String,
+    val link: URI,
+    val epub: Boolean,
+    val folioData: String? = null,
+)
 internal data class CatalogPage(val entries: List<CatalogEntry>, val next: URI?, val search: String?) {
     fun searchUrl(query: String): URI? = search?.let {
         URI(it.replace("{searchTerms}", URLEncoder.encode(query, "UTF-8").replace("+", "%20")))
@@ -42,6 +48,14 @@ internal class CalibreWebSource(
     } else null
     override val root: URI = if (server.path.trimEnd('/').endsWith("/opds")) server
         else URI(server.toString().trimEnd('/') + "/opds")
+
+    val base: URI get() = URI(root.toString().trimEnd('/').removeSuffix("/opds") + "/")
+
+    fun bookId(entry: CatalogEntry): Int? {
+        val path = entry.link.path.removePrefix(root.path.trimEnd('/') + "/download/")
+        return Regex("(\\d+)/epub/?", RegexOption.IGNORE_CASE).matchEntire(path)
+            ?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+    }
 
     override suspend fun browse(page: URI): CatalogPage = withContext(Dispatchers.IO) {
         val response = request(page, "application/atom+xml")
@@ -118,7 +132,7 @@ private fun parseServer(value: String): URI {
     return uri
 }
 
-private fun sameServer(base: URI, other: URI): Boolean {
+internal fun sameServer(base: URI, other: URI): Boolean {
     fun port(uri: URI) = if (uri.port != -1) uri.port else if (uri.scheme == "https") 443 else 80
     return base.scheme == other.scheme && base.host.equals(other.host, ignoreCase = true) &&
         port(base) == port(other) && other.userInfo == null
@@ -149,7 +163,9 @@ internal fun parseCatalog(xml: String, page: URI): CatalogPage {
         val section = if (epub == null) entry.links().firstNotNullOfOrNull { link ->
             if (link.attr("type").startsWith("application/atom+xml")) link.target() else null
         } else null
-        (epub ?: section)?.let { CatalogEntry(title, author, it, epub != null) }
+        (epub ?: section)?.let {
+            CatalogEntry(title, author, it, epub != null, folioMetadataToken(entry.child("content")?.text().orEmpty()))
+        }
     }.toList()
     val next = feed.links().firstNotNullOfOrNull { if (it.attr("rel") == "next") it.target() else null }
     val search = feed.links().firstNotNullOfOrNull {

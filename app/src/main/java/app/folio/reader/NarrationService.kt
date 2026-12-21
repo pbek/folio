@@ -246,6 +246,7 @@ class NarrationService : MediaSessionService() {
     private var cuttingOver = false
     private var persisted: Pair<String, BookPosition>? = null
     private var lastListeningRecorded = 0L
+    private var lastProgressSync = 0L
     private lateinit var notifications: NarrationNotification
     private lateinit var synthesisWakeLock: PowerManager.WakeLock
     private var restoringWidgetBook = false
@@ -427,7 +428,7 @@ class NarrationService : MediaSessionService() {
     private fun openSelection() {
         val current = ListeningRoom.book.value ?: return
         if (book?.id == current.id) return
-        save()
+        save(sync = true)
         loadProgress(current)
     }
 
@@ -473,6 +474,7 @@ class NarrationService : MediaSessionService() {
         book = current
         voice = selectedVoice
         lastListeningRecorded = 0L
+        lastProgressSync = 0L
         resetPlayer(current.timeline.index(position), position.offsetMs, position.finished)
         player.setPlaybackSpeed(storage.speed(current))
         persisted = current.id to position
@@ -739,13 +741,19 @@ class NarrationService : MediaSessionService() {
         current.timeline.position(currentIndex()).copy(offsetMs = currentOffset(),
             finished = isFinished())
 
-    private fun save() {
+    private fun save(sync: Boolean = false) {
         val current = book ?: return
         val position = currentPosition(current)
         val entry = current.id to position
-        if (entry == persisted) return
-        storage.save(current, position)
-        persisted = entry
+        if (entry != persisted) {
+            storage.save(current, position)
+            persisted = entry
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (sync || !player.isPlaying || now - lastProgressSync >= 60_000L) {
+            storage.syncChanged(current.id)
+            lastProgressSync = now
+        }
     }
 
     private fun publish() {
@@ -788,7 +796,7 @@ class NarrationService : MediaSessionService() {
 
     override fun onDestroy() {
         if (ListeningRoom.service === this) ListeningRoom.service = null
-        save()
+        save(sync = true)
         cuttingOver = true
         scope.cancel()
         if (synthesisWakeLock.isHeld) synthesisWakeLock.release()

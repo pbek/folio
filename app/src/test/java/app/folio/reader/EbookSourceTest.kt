@@ -43,4 +43,23 @@ class EbookSourceTest {
         assertEquals(URI("http://library.lan/opds/books?offset=3"), page.next)
         assertEquals(URI("http://library.lan/opds/search/red%20%26%20blue"), page.searchUrl("red & blue"))
     }
+
+    @Test fun `Calibre custom metadata survives the OPDS XHTML content and proxy prefix`() {
+        val source = CalibreWebSource("https://library.lan/calibre/opds/")
+        val page = parseCatalog("""
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <title>A book</title>
+                <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">
+                  Folio Data: <p>foliodata1:YWJj_123-def</p><br/>
+                </div></content>
+                <link rel="http://opds-spec.org/acquisition" type="application/epub+zip"
+                    href="/calibre/opds/download/42/epub/"/>
+              </entry>
+            </feed>
+        """.trimIndent(), source.base.resolve("opds/books/letter/00"))
+        val entry = page.entries.single()
+        assertEquals(42, source.bookId(entry))
+        assertEquals("foliodata1:YWJj_123-def", entry.folioData)
+    }
 }

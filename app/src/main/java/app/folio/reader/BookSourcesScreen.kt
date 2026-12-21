@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -16,7 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -37,7 +43,7 @@ internal fun BookSourcesScreen(
     var browsing by rememberSaveable { mutableStateOf(false) }
     var configuring by rememberSaveable { mutableStateOf(false) }
     val source = remember(server) {
-        server?.let { runCatching { CalibreWebSource(it.url, it.username, it.password.orEmpty()) }.getOrNull() }
+        server?.let { runCatching { it.source() }.getOrNull() }
     }
     if (browsing && source != null) {
         CatalogScreen(source, close = { browsing = false }, editServer = { configuring = true },
@@ -55,6 +61,11 @@ internal fun BookSourcesScreen(
                 server = it
                 browsing = true
                 configuring = false
+                if (it.syncColumn != null) {
+                    runCatching { CalibreSync.schedule(context, null) }.onFailure { failure ->
+                        android.util.Log.w("Folio", "Could not schedule Calibre-Web sync", failure)
+                    }
+                }
             },
             remove = {
                 settings.remove()
@@ -159,8 +170,12 @@ private fun CalibreServerDialog(
     remove: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var url by rememberSaveable { mutableStateOf(server?.url.orEmpty()) }
     var username by rememberSaveable { mutableStateOf(server?.username.orEmpty()) }
+    var sync by rememberSaveable { mutableStateOf(server?.syncColumn != null) }
+    var column by rememberSaveable { mutableStateOf(server?.syncColumn ?: "Folio Data") }
     var password by remember { mutableStateOf("") }
     var error by remember {
         mutableStateOf(if (server != null && server.username.isNotEmpty() && server.password == null) {
@@ -169,67 +184,101 @@ private fun CalibreServerDialog(
     }
     val savedPassword = server?.takeIf { url.trim() == it.url && username.trim() == it.username }?.password
     fun submit() {
+        focus.clearFocus()
+        keyboard?.hide()
         val address = url.trim()
         val account = username.trim()
         val secret = password.ifEmpty { savedPassword.orEmpty() }
+        val updated = CalibreWebServer(
+            address, account, secret.takeIf(String::isNotEmpty),
+            syncColumn = column.trim().takeIf { sync },
+        )
         try {
-            CalibreWebSource(address, account, secret)
+            require(address.isNotEmpty()) { "Enter the Calibre-Web server URL." }
+            updated.source()
+            require(!sync || (account.isNotBlank() && secret.isNotEmpty() && column.isNotBlank())) {
+                "Progress sync needs a signed-in account and the custom column’s display name."
+            }
         } catch (invalid: IllegalArgumentException) {
             error = invalid.message
             return
         }
-        runCatching { save(CalibreWebServer(address, account, secret.takeIf(String::isNotEmpty))) }
-            .onFailure { error = "Couldn't save the Calibre-Web settings." }
+        runCatching { save(updated) }
+            .onFailure {
+                android.util.Log.w("Folio", "Could not save the Calibre-Web settings", it)
+                error = "Couldn’t save the Calibre-Web settings. Try again."
+            }
     }
     FolioDialog(
         onDismiss = close,
         title = "Calibre-Web",
         icon = FolioIcon.Server,
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    "Enter your server address. Leave both sign-in fields blank for guest access.",
-                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedTextField(
-                    url, { url = it; error = null }, Modifier.fillMaxWidth().padding(top = 14.dp),
-                    label = { Text("Server URL") },
-                    placeholder = { Text("https://books.example.com") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
-                )
-                OutlinedTextField(
-                    username, { username = it; error = null }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                    label = { Text("Username") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
-                )
-                OutlinedTextField(
-                    password, { password = it; error = null }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                    label = { Text(if (savedPassword == null) "Password" else "Password (saved)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { if (url.isNotBlank()) submit() }),
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
-                )
-                Text(
-                    error ?: "Sign-in requires HTTPS. Use HTTP guest access only on a trusted network.",
-                    Modifier.padding(top = 6.dp),
-                    color = if (error == null) colors.onSurfaceVariant else colors.error,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                if (server != null) TextButton(
-                    remove, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-                ) {
-                    FolioButtonLabel("Remove saved server", FolioIcon.Trash)
+            Column {
+                error?.let {
+                    FolioNotice(it, Modifier.padding(bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Enter your server address. Leave both sign-in fields blank for guest access.",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedTextField(
+                        url, { url = it; error = null }, Modifier.fillMaxWidth().padding(top = 14.dp),
+                        label = { Text("Server URL") },
+                        placeholder = { Text("https://books.example.com") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    OutlinedTextField(
+                        username, { username = it; error = null }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                        label = { Text("Username") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    OutlinedTextField(
+                        password, { password = it; error = null }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                        label = { Text(if (savedPassword == null) "Password" else "Password (saved)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { submit() }),
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    Text(
+                        "Sign-in requires HTTPS. Use HTTP guest access only on a trusted network.",
+                        Modifier.padding(top = 6.dp),
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp)
+                            .toggleable(sync, role = Role.Switch) { sync = it; error = null },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Sync progress and pronunciations", Modifier.weight(1f))
+                        Switch(sync, onCheckedChange = null)
+                    }
+                    if (sync) {
+                        OutlinedTextField(
+                            column, { column = it; error = null }, Modifier.fillMaxWidth(),
+                            label = { Text("Custom column display name") },
+                            singleLine = true,
+                            supportingText = { Text("Use the display name for #folio_data. Progress is shared in the Calibre library.") },
+                        )
+                    }
+                    if (server != null) TextButton(
+                        remove, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+                    ) {
+                        FolioButtonLabel("Remove saved server", FolioIcon.Trash)
+                    }
                 }
             }
         },
-        confirmButton = { Button(::submit, enabled = url.isNotBlank()) { Text("Save and browse") } },
+        confirmButton = { Button(::submit) { Text("Save and browse") } },
         dismissButton = { TextButton(close) { Text("Cancel") } },
     )
 }

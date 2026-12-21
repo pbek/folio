@@ -1,6 +1,7 @@
 package app.folio.reader
 
 import android.content.Context
+import androidx.core.content.edit
 import java.text.Normalizer
 import org.json.JSONObject
 
@@ -31,7 +32,7 @@ internal fun pronunciationRules(global: List<Pronunciation>, book: List<Pronunci
 internal fun spokenText(text: String, rules: Map<String, String>): String =
     if (rules.isEmpty()) text else word.replace(text) { rules[pronunciationKey(it.value)] ?: it.value }
 
-internal class PronunciationStore(context: Context) {
+internal class PronunciationStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("pronunciations", Context.MODE_PRIVATE)
 
     fun entries(bookId: String?): List<Pronunciation> {
@@ -44,15 +45,33 @@ internal class PronunciationStore(context: Context) {
     fun rules(bookId: String): Map<String, String> = pronunciationRules(entries(null), entries(bookId))
 
     fun save(bookId: String?, entries: List<Pronunciation>) {
-        val key = bookId ?: "global"
-        val edit = prefs.edit()
-        if (entries.isEmpty()) {
-            edit.remove(key)
-        } else {
-            val json = JSONObject()
-            for (entry in entries) json.put(entry.written, entry.spoken)
-            edit.putString(key, json.toString())
+        saveSynced(bookId, entries)
+        CalibreSync.schedule(context, bookId)
+    }
+
+    fun snapshot(bookId: String?): JSONObject = JSONObject().apply {
+        for (entry in entries(bookId)) {
+            put(entry.key, JSONObject().put("written", entry.written).put("spoken", entry.spoken))
         }
-        edit.apply()
+    }
+
+    fun decode(json: JSONObject): List<Pronunciation> = json.keys().asSequence().map { key ->
+        val value = json.getJSONObject(key)
+        requireNotNull(Pronunciation.parse(value.getString("written"), value.getString("spoken"))?.takeIf { it.key == key }) {
+            "A synced pronunciation isn’t valid."
+        }
+    }.toList()
+
+    fun saveSynced(bookId: String?, entries: List<Pronunciation>) {
+        val key = bookId ?: "global"
+        prefs.edit {
+            if (entries.isEmpty()) {
+                remove(key)
+            } else {
+                val json = JSONObject()
+                for (entry in entries) json.put(entry.written, entry.spoken)
+                putString(key, json.toString())
+            }
+        }
     }
 }

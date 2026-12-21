@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
         var importError by remember { mutableStateOf<String?>(null) }
         var sourcesOpen by rememberSaveable { mutableStateOf(false) }
         var libraryOpen by rememberSaveable { mutableStateOf(false) }
+        var continueReadingOpen by rememberSaveable { mutableStateOf(false) }
         var readerOpen by rememberSaveable { mutableStateOf(false) }
         var voicesOpen by rememberSaveable { mutableStateOf(false) }
         var pronunciationsOpen by rememberSaveable { mutableStateOf(false) }
@@ -106,6 +107,7 @@ class MainActivity : ComponentActivity() {
             if (epub != null) {
                 sourcesOpen = false
                 libraryOpen = false
+                continueReadingOpen = false
                 readerOpen = false
                 voicesOpen = false
                 pronunciationsOpen = false
@@ -149,11 +151,22 @@ class MainActivity : ComponentActivity() {
             BookSourcesScreen(
                 close = { sourcesOpen = false },
                 openFile = open,
-                importBook = { source, entry -> books.import { source.download(entry) } },
+                importBook = { source, entry -> CalibreSync(applicationContext).import(source, entry) },
                 openBook = { value ->
                     importError = null
                     showBook(value)
                     sourcesOpen = false
+                    libraryOpen = false
+                },
+            )
+            return
+        }
+        if (continueReadingOpen) {
+            ContinueReadingScreen(
+                close = { continueReadingOpen = false },
+                open = { value ->
+                    showBook(value)
+                    continueReadingOpen = false
                     libraryOpen = false
                 },
             )
@@ -165,6 +178,7 @@ class MainActivity : ComponentActivity() {
                 selected = book?.id,
                 close = { libraryOpen = false },
                 add = { sourcesOpen = true },
+                continueReading = { continueReadingOpen = true },
                 open = { value -> showBook(value); importError = null; libraryOpen = false },
             )
             return

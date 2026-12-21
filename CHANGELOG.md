@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sync Calibre-Web reading and listening positions, narrator, speed, bookmarks, and pronunciation lists through a custom metadata column. Use **Continue reading** to resume or download in-progress books on another device.
+- Keep Calibre-Web setup errors visible when saving server settings, including when sync is enabled.
 - Sign in to private Calibre-Web catalogs over HTTPS to browse and download EPUBs.
 - Add and preview custom Kokoro pronunciations without changing the text you read. Open **Pronunciations** in the app menu and choose **All books** or **This book**.
 - **Read along** and **Read ebook** sit side by side on the book screen.

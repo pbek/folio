@@ -165,6 +165,24 @@ both sign-in fields blank and enable guest browsing and downloads in Calibre-Web
 Use plain HTTP only for guest access on a trusted network. Use **Server** in the
 catalog to update or remove the saved settings.
 
+To sync between devices, create a **Long text** custom column in desktop
+Calibre with lookup name `#folio_data` and display name **Folio Data**. Keep
+the column visible in Calibre-Web and grant your account **Edit metadata**
+permission. In Folio’s **Server** settings, enable **Sync progress and
+pronunciations** and enter the column’s display name if you chose another.
+The same saved Calibre-Web sign-in is used for browsing, downloading, and sync.
+
+Open a book from Calibre-Web to link it, including books already available on
+this device. **Library → Continue reading** lists in-progress Calibre-Web
+books and offers to download missing EPUBs. Folio restores reading and
+listening positions, narrator, speed, bookmarks with notes, and book-specific
+pronunciations. Finished audiobooks leave the list automatically; use **Mark
+finished** for a book you read instead. All-books pronunciations are stored
+once in the same column on a library book and sync when you open **Continue
+reading**. Changes made offline are queued for when your device reconnects.
+Folio needs the same EPUB edition to restore exact positions. Custom columns
+are shared library metadata, so other users may see or edit this information.
+
 ## Verify
 
 `just check` runs the unit tests, Android lint, and the debug build, plus the

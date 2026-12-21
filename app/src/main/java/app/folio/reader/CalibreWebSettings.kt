@@ -11,7 +11,14 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal class CalibreWebServer(val url: String, val username: String, val password: String?)
+internal class CalibreWebServer(
+    val url: String,
+    val username: String,
+    val password: String?,
+    val syncColumn: String? = null,
+) {
+    fun source() = CalibreWebSource(url, username, password.orEmpty())
+}
 
 internal class CalibreWebSettings(context: Context) {
     private val preferences = context.getSharedPreferences("ebookSources", Context.MODE_PRIVATE)
@@ -30,7 +37,10 @@ internal class CalibreWebSettings(context: Context) {
                 cipher.doFinal(decoder.decode(encrypted)).toString(Charsets.UTF_8)
             }.getOrNull()
         }
-        return CalibreWebServer(url, username, password)
+        return CalibreWebServer(
+            url, username, password,
+            syncColumn = preferences.getString("calibreWebSyncColumn", null),
+        )
     }
 
     fun save(server: CalibreWebServer) {
@@ -46,6 +56,7 @@ internal class CalibreWebSettings(context: Context) {
             putString("calibreWeb", server.url)
             putString("calibreWebUsername", server.username.takeIf(String::isNotEmpty))
             putString("calibreWebPassword", encrypted)
+            putString("calibreWebSyncColumn", server.syncColumn)
         }
     }
 
@@ -54,6 +65,7 @@ internal class CalibreWebSettings(context: Context) {
             remove("calibreWeb")
             remove("calibreWebUsername")
             remove("calibreWebPassword")
+            remove("calibreWebSyncColumn")
         }
     }
 

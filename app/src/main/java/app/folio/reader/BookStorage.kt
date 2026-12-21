@@ -28,12 +28,14 @@ internal data class LibraryBook(
 
 internal class BookStorage(private val context: Context) {
     private val prefs = context.getSharedPreferences("books", Context.MODE_PRIVATE)
+    private val pronunciations = PronunciationStore(context)
     private val folder get() = File(context.filesDir, "books").apply { mkdirs() }
     private val hash = Regex("[a-f0-9]{64}")
 
     fun select(book: Book) {
         prefs.edit().putString("lastBook", book.id)
             .putLong("opened:${book.id}", System.currentTimeMillis()).apply()
+        syncChanged(book.id)
     }
 
     suspend fun restore(): Book? {
@@ -58,6 +60,7 @@ internal class BookStorage(private val context: Context) {
 
     fun saveReadingLocation(id: String, locator: Locator) {
         prefs.edit().putString("readingLocation:$id", locator.toJSON().toString()).apply()
+        syncChanged(id)
     }
 
     suspend fun matchNarrationPosition(book: Book, locator: Locator): BookPosition? = withContext(Dispatchers.IO) {
@@ -135,6 +138,7 @@ internal class BookStorage(private val context: Context) {
                 .put("note", bookmark.note))
         }
         prefs.edit().putString("ebookBookmarks:$id", saved.toString()).apply()
+        syncChanged(id)
     }
 
     suspend fun clearAudio(id: String) {
@@ -222,6 +226,7 @@ internal class BookStorage(private val context: Context) {
     fun addBookmark(book: Book, bookmark: BookBookmark) {
         val entry = SavedBookmark(UUID.randomUUID().toString(), bookmark, System.currentTimeMillis())
         prefs.edit().putBookmarks(book, savedBookmarks(book) + entry).apply()
+        syncChanged(book.id)
     }
 
     fun updateBookmarkNote(book: Book, id: String, note: String) {
@@ -229,10 +234,12 @@ internal class BookStorage(private val context: Context) {
             if (it.id == id) it.copy(bookmark = it.bookmark.copy(note = note)) else it
         }
         prefs.edit().putBookmarks(book, updated).apply()
+        syncChanged(book.id)
     }
 
     fun removeBookmark(book: Book, id: String) {
         prefs.edit().putBookmarks(book, savedBookmarks(book).filterNot { it.id == id }).apply()
+        syncChanged(book.id)
     }
 
     private fun SharedPreferences.Editor.putBookmarks(book: Book, bookmarks: List<SavedBookmark>): SharedPreferences.Editor {
@@ -259,10 +266,12 @@ internal class BookStorage(private val context: Context) {
     fun completeBookmarkReturn(book: Book, position: BookPosition) {
         prefs.edit().putString("position:${book.id}", position.serialized())
             .remove("bookmarkReturn:${book.id}").apply()
+        syncChanged(book.id)
     }
 
     fun requestVoice(book: Book, voice: NarrationVoice) {
         prefs.edit().putString("requestedVoice:${book.id}", voice.id).apply()
+        syncChanged(book.id)
     }
 
     fun voice(book: Book): NarrationVoice =
@@ -294,6 +303,7 @@ internal class BookStorage(private val context: Context) {
     fun saveVoice(book: Book, voice: NarrationVoice, position: BookPosition) {
         prefs.edit().putString("voice:${book.id}", voice.id)
             .putString("position:${book.id}", position.serialized()).apply()
+        syncChanged(book.id)
     }
 
     fun forgetDownloadedVoices() {
@@ -351,6 +361,7 @@ internal class BookStorage(private val context: Context) {
             edit.putBookmarks(book, saved + added)
         }
         edit.apply()
+        syncChanged(book.id)
         if (reloadPosition) service?.reloadProgress(book.id)
         else if (options.speed) service?.reloadSpeed(book.id)
         return needsDownload
@@ -358,6 +369,7 @@ internal class BookStorage(private val context: Context) {
 
     fun saveSpeed(book: Book, speed: Float) {
         prefs.edit().putFloat("speed:${book.id}", speed).apply()
+        syncChanged(book.id)
     }
 
     fun recordListening(book: Book, now: Long) {
@@ -366,6 +378,91 @@ internal class BookStorage(private val context: Context) {
 
     fun save(book: Book, position: BookPosition) {
         prefs.edit().putString("position:${book.id}", position.serialized()).apply()
+    }
+
+    fun syncChanged(id: String) = CalibreSync.schedule(context, id)
+
+    fun hasEpub(id: String): Boolean = hash.matches(id) && File(folder, "$id.epub").isFile
+
+    fun syncSnapshot(id: String): JSONObject {
+        val saved = prefs.all
+        val state = JSONObject()
+        if ("opened:$id" in saved) state.put("opened", true)
+        (saved["syncReadingStatus:$id"] as? String)?.let { state.put("readingStatus", it) }
+        val listening = JSONObject()
+        for (key in listOf("position", "voice", "requestedVoice")) {
+            (saved["$key:$id"] as? String)?.let { listening.put(key, it) }
+        }
+        if (listening.length() > 0) state.put("listening", listening)
+        (saved["speed:$id"] as? Float)?.let { state.put("speed", it.toString()) }
+        for (key in listOf("readingLocation", "bookmarks", "ebookBookmarks")) {
+            (saved["$key:$id"] as? String)?.let { state.put(key, it) }
+        }
+        val rules = pronunciations.snapshot(id)
+        if (rules.length() > 0) state.put("pronunciations", rules)
+        return state
+    }
+
+    fun applySyncSnapshot(book: Book, before: JSONObject, state: JSONObject) {
+        val id = book.id
+        val edit = prefs.edit()
+        if (!before.optBoolean("opened") && state.optBoolean("opened")) {
+            edit.putLong("opened:$id", System.currentTimeMillis())
+        }
+        if (!sameSyncValue(before.opt("readingStatus"), state.opt("readingStatus"))) {
+            val status = state.opt("readingStatus") as? String
+            require(status == null || status == "finished") { "The synced reading status isn’t valid." }
+            edit.putString("syncReadingStatus:$id", status)
+        }
+        for (key in listOf("readingLocation", "bookmarks", "ebookBookmarks")) {
+            if (!sameSyncValue(before.opt(key), state.opt(key))) {
+                val value = state.opt(key) as? String
+                val valid = value?.let {
+                    if (key == "readingLocation") Locator.fromJSON(JSONObject(it)) != null
+                    else {
+                        val array = JSONArray(it)
+                        (0 until array.length()).all { index ->
+                            val entry = array.getJSONObject(index)
+                            if (key == "bookmarks") {
+                                BookBookmark.decode(entry, book)
+                                true
+                            } else Locator.fromJSON(entry.optJSONObject("locator")) != null
+                        }
+                    }
+                } ?: true
+                require(valid) { "The synced reading location or bookmarks aren’t valid." }
+                edit.putString("$key:$id", value)
+            }
+        }
+        if (!sameSyncValue(before.opt("listening"), state.opt("listening"))) {
+            val listening = state.optJSONObject("listening")
+            val position = listening?.optString("position")?.takeIf(String::isNotEmpty)
+            if (position != null) {
+                val parts = position.split(':')
+                require(parts.size == 4 && JSONObject().put("chapter", parts[0].toInt())
+                    .put("passage", parts[1].toInt()).put("offsetMs", parts[2].toLong())
+                    .put("finished", parts[3].toBooleanStrict()).bookPosition(book) != null) {
+                    "The synced listening position isn’t valid."
+                }
+            }
+            edit.putString("position:$id", position)
+            for (key in listOf("voice", "requestedVoice")) {
+                val value = listening?.optString(key)?.takeIf(String::isNotEmpty)
+                require(value == null || narrationVoice(value) != null) { "The synced narrator isn’t supported." }
+                edit.putString("$key:$id", value)
+            }
+        }
+        if (!sameSyncValue(before.opt("speed"), state.opt("speed"))) {
+            if (state.has("speed")) {
+                val value = state.getString("speed").toFloat()
+                require(value in MIN_PLAYBACK_SPEED..MAX_PLAYBACK_SPEED)
+                edit.putFloat("speed:$id", value)
+            } else edit.remove("speed:$id")
+        }
+        val rules = if (sameSyncValue(before.opt("pronunciations"), state.opt("pronunciations"))) null
+            else pronunciations.decode(state.optJSONObject("pronunciations") ?: JSONObject())
+        edit.apply()
+        if (rules != null) pronunciations.saveSynced(id, rules)
     }
 
     private fun BookPosition.serialized() = "$chapter:$passage:$offsetMs:$finished"

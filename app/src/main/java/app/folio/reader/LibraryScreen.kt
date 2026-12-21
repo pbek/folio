@@ -30,6 +30,7 @@ internal fun LibraryScreen(
     selected: String?,
     close: () -> Unit,
     add: () -> Unit,
+    continueReading: () -> Unit,
     open: (Book) -> Unit,
 ) {
     var entries by remember { mutableStateOf<List<LibraryBook>?>(null) }
@@ -43,6 +44,7 @@ internal fun LibraryScreen(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val calibreSync = remember(context) { CalibreSync(context) }
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     val snackbar = remember { SnackbarHostState() }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
@@ -220,6 +222,11 @@ internal fun LibraryScreen(
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
                     )
+                    if (calibreSync.enabled) {
+                        FolioOutlinedButton(continueReading, enabled = !busy) {
+                            FolioButtonLabel("Continue reading", FolioIcon.Server)
+                        }
+                    }
                 }
                 val shelf = entries
                 if ((shelf == null && error == null) || busy) {
