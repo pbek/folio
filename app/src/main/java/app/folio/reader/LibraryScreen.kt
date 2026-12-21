@@ -40,6 +40,8 @@ internal fun LibraryScreen(
     var pasteEntry by remember { mutableStateOf<LibraryBook?>(null) }
     var pendingImport by remember { mutableStateOf<Pair<Book, BookProgress>?>(null) }
     var audioDialog by remember { mutableStateOf<LibraryBook?>(null) }
+    var removeDialog by remember { mutableStateOf<LibraryBook?>(null) }
+    var removing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -48,7 +50,7 @@ internal fun LibraryScreen(
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     val snackbar = remember { SnackbarHostState() }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    val busy = opening != null || clearing || transferring || pasteEntry != null || pendingImport != null
+    val busy = opening != null || clearing || removing || transferring || pasteEntry != null || pendingImport != null
     fun transferProgress(entry: LibraryBook, paste: Boolean) {
         transferring = true
         scope.launch {
@@ -96,7 +98,7 @@ internal fun LibraryScreen(
             error = "Couldn't load the library. Try opening it again."
         }
     }
-    BackHandler(onBack = close)
+    BackHandler { if (!removing) close() }
     val colors = MaterialTheme.colorScheme
     pendingImport?.let { (book, progress) ->
         val position = progress.position
@@ -195,8 +197,58 @@ internal fun LibraryScreen(
             dismissButton = { TextButton({ audioDialog = null }) { Text("Cancel") } },
         )
     }
+    removeDialog?.let { entry ->
+        FolioDialog(
+            onDismiss = { removeDialog = null },
+            title = "Remove from library?",
+            icon = FolioIcon.Trash,
+            accent = colors.error,
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (entry.id == sampleBook.id) {
+                            "Remove ${entry.title}, its generated audio, and your local progress. " +
+                                "You can open the sample again later."
+                        } else {
+                            "Delete Folio’s offline EPUB and generated audio for ${entry.title}. " +
+                                "Local reading and listening progress will be deleted. " +
+                                "Progress already synced to Calibre-Web is kept."
+                        },
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (entry.id == selected) FolioNotice("Playback will stop.", tone = FolioNoticeTone.Info)
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+                    onClick = {
+                        removeDialog = null
+                        removing = true
+                        message = null
+                        error = null
+                        scope.launch {
+                            try {
+                                books.removeFromLibrary(entry.id)
+                                entries = entries?.filterNot { it.id == entry.id }
+                                message = "Removed ${entry.title} from the library."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                android.util.Log.w("Folio", "Could not remove book from the library", failure)
+                                error = "Couldn't remove ${entry.title}. Try again."
+                            } finally {
+                                removing = false
+                            }
+                        }
+                    },
+                ) { Text("Remove") }
+            },
+            dismissButton = { TextButton({ removeDialog = null }) { Text("Cancel") } },
+        )
+    }
     FolioScreen {
-        FolioTopBar(back = close) {
+        FolioTopBar(back = close, backEnabled = !removing) {
             FolioOutlinedButton(
                 add, Modifier.padding(end = 12.dp), enabled = !busy,
                 contentPadding = PaddingValues(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
@@ -355,6 +407,11 @@ internal fun LibraryScreen(
                                         text = { Text("Clear saved audio") },
                                         leadingIcon = { FolioGlyph(FolioIcon.Trash, colors.onSurfaceVariant, Modifier.size(19.dp)) },
                                         onClick = { expanded = false; audioDialog = entry },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Remove from library", color = colors.error) },
+                                        leadingIcon = { FolioGlyph(FolioIcon.Trash, colors.error, Modifier.size(19.dp)) },
+                                        onClick = { expanded = false; removeDialog = entry },
                                     )
                                 }
                             }

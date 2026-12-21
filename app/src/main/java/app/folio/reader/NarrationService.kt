@@ -94,14 +94,26 @@ internal object ListeningRoom {
         }
     }
 
-    suspend fun clearAudio(context: Context, id: String) = withContext(Dispatchers.Main.immediate + NonCancellable) {
-        check(clearingAudio.add(id))
-        try {
-            service?.releaseCachedAudio(id)
-            Narrator.clear(context, id)
-        } finally {
-            clearingAudio.remove(id)
+    suspend fun clearAudio(context: Context, id: String, afterClear: suspend () -> Unit = {}) {
+        withContext(Dispatchers.Main.immediate + NonCancellable) {
+            check(clearingAudio.add(id))
+            try {
+                service?.releaseCachedAudio(id)
+                Narrator.clear(context, id)
+                afterClear()
+            } finally {
+                clearingAudio.remove(id)
+            }
         }
+    }
+
+    fun unselect(context: Context, id: String) {
+        service?.unload(id)
+        if (book.value?.id == id) {
+            book.value = null
+            playback.value = Playback()
+        }
+        PlaybackWidget.clear(context, id)
     }
 
     fun send(context: Context, action: String, argument: Int = 0, bookId: String? = null) {
@@ -447,6 +459,18 @@ class NarrationService : MediaSessionService() {
         resetPlayer(currentIndex(), currentOffset(), isFinished())
         cuttingOver = false
         maintainQueue()
+    }
+
+    internal fun unload(id: String) {
+        if (book?.id != id) return
+        save(sync = true)
+        cuttingOver = true
+        book = null
+        resetPlayer(0, 0, finished = false)
+        cuttingOver = false
+        updateProgressTimer()
+        if (synthesisWakeLock.isHeld) synthesisWakeLock.release()
+        notifications.close()
     }
 
     private fun openSelection() {

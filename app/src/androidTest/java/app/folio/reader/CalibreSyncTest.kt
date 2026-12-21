@@ -3,10 +3,14 @@ package app.folio.reader
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -114,5 +118,58 @@ class CalibreSyncTest {
         assertEquals("server location", merged.getString("readingLocation"))
         assertFalse(pronunciations.has("delete"))
         assertTrue(pronunciations.has("local") && pronunciations.has("remote"))
+    }
+
+    @Test fun removingTheOfflineCopyClearsLocalProgressAndItsSyncBaseline() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val books = BookStorage(context)
+        val title = "Sync removal ${UUID.randomUUID()}"
+        val epub = demoEpub(title, title, "Folio", listOf("Chapter one" to listOf("An open book.")),
+            listOf(title), "#51445F", "#17182C")
+        val book = books.import { epub.inputStream() }
+        val prefs = context.getSharedPreferences("books", Context.MODE_PRIVATE)
+        val syncPrefs = context.getSharedPreferences("calibreSync", Context.MODE_PRIVATE)
+        val link = "link:test-server:${book.id}"
+        val base = "base:test-server:book:1:${book.id}"
+        val oldSelection = prefs.getString("lastBook", null)
+        val audio = File(context.filesDir, "narration/${book.id}/cached.wav")
+        try {
+            books.select(book)
+            val synced = JSONObject()
+                .put("opened", true)
+                .put("listening", JSONObject().put("position", "0:0:200:false").put("voice", heartVoice.id))
+                .put("speed", "1.15")
+                .put("readingLocation", """{"href":"ch0.xhtml","type":"application/xhtml+xml"}""")
+            books.applySyncSnapshot(book, books.syncSnapshot(book.id), synced)
+            val baseline = JSONObject().put("local", synced).put("remote", synced)
+            syncPrefs.edit().putInt(link, 1).putString(base, baseline.toString()).apply()
+            audio.parentFile!!.mkdirs()
+            audio.writeText("cached narration")
+
+            books.removeFromLibrary(book.id)
+
+            assertFalse(books.hasEpub(book.id))
+            assertFalse(audio.exists())
+            assertFalse(books.library().any { it.id == book.id })
+            assertNull(books.restore())
+            assertEquals(0, books.syncSnapshot(book.id).length())
+            assertFalse(syncPrefs.contains(link))
+            assertFalse(syncPrefs.contains(base))
+
+            val downloadedAgain = books.import { epub.inputStream() }
+            assertNull(books.savedPosition(downloadedAgain.id))
+            assertNull(books.readingLocation(downloadedAgain.id))
+            val local = books.syncSnapshot(downloadedAgain.id)
+            val restored = mergeFolioState(local, synced, JSONObject(), JSONObject())
+            assertTrue(sameSyncValue(synced, restored))
+            books.applySyncSnapshot(downloadedAgain, local, restored)
+            assertEquals(BookPosition(0, 0, 200), books.position(downloadedAgain))
+            assertEquals("ch0.xhtml", books.readingLocation(downloadedAgain.id)?.href.toString())
+        } finally {
+            books.removeFromLibrary(book.id)
+            val edit = prefs.edit().putString("lastBook", oldSelection)
+            for (key in prefs.all.keys.filter { it.endsWith(":${book.id}") }) edit.remove(key)
+            edit.apply()
+        }
     }
 }

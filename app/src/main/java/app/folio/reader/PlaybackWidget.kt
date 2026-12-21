@@ -36,6 +36,18 @@ class PlaybackWidget : AppWidgetProvider() {
         private var last: Display? = null
         private var cover: Bitmap? = null
 
+        fun clear(context: Context, bookId: String) {
+            val saved = prefs(context)
+            if (saved.getString("id", null) != bookId) return
+            last = null
+            cover = null
+            File(context.filesDir, COVER).delete()
+            saved.edit().clear().apply()
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, PlaybackWidget::class.java))
+            updateWidgets(context, manager, ids, Playback())
+        }
+
         fun publish(context: Context, book: Book, state: Playback) {
             val chapter = book.chapters[state.chapter].title
             val display = Display(book.id, book.title, chapter, state.playRequested, state.waiting,

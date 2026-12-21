@@ -109,13 +109,10 @@ internal class CalibreSync(context: Context) {
     }
 
     suspend fun syncNow(book: Book?) {
-        if (book != null) {
-            val id = linkedBookId(book.id)
-            if (id != null) {
-                attempt(book.id) {
-                    ListeningRoom.service?.savePosition(book.id)
-                    io { syncBook(id, book.id, book) }
-                }
+        if (book != null && linkedBookId(book.id) != null) {
+            attempt(book.id) {
+                ListeningRoom.service?.savePosition(book.id)
+                io { linkedBookId(book.id)?.let { syncBook(it, book.id, book) } }
             }
         }
         attempt(null) {
@@ -154,10 +151,14 @@ internal class CalibreSync(context: Context) {
         val book = books.import { catalog.download(entry) }
         if (catalog.root != source?.root) return book
         val id = source.bookId(entry) ?: return book
-        prefs.edit { putInt(linkKey(book.id), id) }
         // The normal catalog still opens the book if metadata sync is temporarily unavailable.
         attempt(book.id) {
-            io { syncBook(id, book.id, book) }
+            io {
+                if (books.hasEpub(book.id)) {
+                    prefs.edit { putInt(linkKey(book.id), id) }
+                    syncBook(id, book.id, book)
+                }
+            }
         }
         return book
     }
@@ -168,8 +169,11 @@ internal class CalibreSync(context: Context) {
         val book = if (books.hasEpub(epubId)) books.openSaved(epubId)
             else books.import { catalog.download(remote.entry) }
         check(book.id == epubId) { "The EPUB on Calibre-Web changed. It can’t resume this saved position." }
-        io { syncBook(remote.id, book.id, book, requireRemote = true) }
-        prefs.edit { putInt(linkKey(book.id), remote.id) }
+        io {
+            check(books.hasEpub(book.id)) { "This EPUB was removed from the offline library." }
+            syncBook(remote.id, book.id, book, requireRemote = true)
+            prefs.edit { putInt(linkKey(book.id), remote.id) }
+        }
         return book
     }
 
@@ -187,6 +191,7 @@ internal class CalibreSync(context: Context) {
 
     suspend fun push(epubId: String?): Boolean = io {
         if (epubId == null) syncGlobal(catalog())
+        else if (!books.hasEpub(epubId)) true
         else linkedBookId(epubId)?.let { syncBook(it, epubId, null) } ?: true
     }
 
@@ -353,6 +358,20 @@ internal class CalibreSync(context: Context) {
         private var session: Pair<CalibreWebServer, CalibreMetadata>? = null
 
         private fun preferences(context: Context) = context.getSharedPreferences("calibreSync", Context.MODE_PRIVATE)
+
+        suspend fun forgetLocalBook(context: Context, epubId: String) = withContext(Dispatchers.IO) {
+            lock.withLock {
+                val prefs = preferences(context)
+                // Discard the local link and baselines before wiping progress; an empty snapshot
+                // compared to an old baseline would otherwise look like synced deletions.
+                val keys = prefs.all.keys.filter { it.endsWith(":$epubId") }
+                if (keys.isNotEmpty()) {
+                    val edit = prefs.edit()
+                    for (key in keys) edit.remove(key)
+                    check(edit.commit()) { "Could not clear the local Calibre-Web sync state." }
+                }
+            }
+        }
 
         fun schedule(context: Context, id: String?) {
             val settings = context.getSharedPreferences("ebookSources", Context.MODE_PRIVATE)

@@ -3,6 +3,7 @@ package app.folio.reader
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import androidx.core.content.edit
 import java.io.File
 import java.io.InputStream
 import java.security.DigestInputStream
@@ -13,6 +14,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,7 +43,14 @@ internal class BookStorage(private val context: Context) {
 
     suspend fun restore(): Book? {
         pruneAudio()
-        return prefs.getString("lastBook", null)?.let { openSaved(it) }
+        return libraryChanges.withLock {
+            val id = prefs.getString("lastBook", null) ?: return@withLock null
+            if (id != sampleBook.id && !hasEpub(id)) {
+                prefs.edit().remove("lastBook").apply()
+                return@withLock null
+            }
+            openSaved(id)
+        }
     }
 
     suspend fun openSaved(id: String): Book = withContext(Dispatchers.IO) {
@@ -59,6 +69,7 @@ internal class BookStorage(private val context: Context) {
     }
 
     fun saveReadingLocation(id: String, locator: Locator) {
+        if (!hasEpub(id)) return
         prefs.edit().putString("readingLocation:$id", locator.toJSON().toString()).apply()
         syncChanged(id)
     }
@@ -131,6 +142,7 @@ internal class BookStorage(private val context: Context) {
     }
 
     private fun writeEbookBookmarks(id: String, bookmarks: List<EbookBookmark>) {
+        if (!hasEpub(id)) return
         val saved = JSONArray()
         for (bookmark in bookmarks) {
             saved.put(JSONObject().put("id", bookmark.id).put("locator", bookmark.locator.toJSON())
@@ -146,6 +158,28 @@ internal class BookStorage(private val context: Context) {
         ListeningRoom.clearAudio(context.applicationContext, id)
     }
 
+    suspend fun removeFromLibrary(id: String) {
+        val sample = id == sampleBook.id
+        require(sample || hash.matches(id))
+        libraryChanges.withLock {
+            ListeningRoom.clearAudio(context.applicationContext, id) {
+                if (!sample) withContext(Dispatchers.IO) {
+                    val epub = File(folder, "$id.epub")
+                    check(epub.delete() || !epub.exists()) { "Could not remove the saved EPUB." }
+                }
+                if (!sample) CalibreSync.forgetLocalBook(context, id)
+                ListeningRoom.unselect(context.applicationContext, id)
+                prefs.edit {
+                    if (prefs.getString("lastBook", null) == id) remove("lastBook")
+                    for (key in prefs.all.keys) {
+                        if (key.endsWith(":$id")) remove(key)
+                    }
+                }
+                pronunciations.saveSynced(id, emptyList())
+            }
+        }
+    }
+
     private suspend fun pruneAudio() {
         val booksFolder = File(context.filesDir, "books")
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30)
@@ -157,7 +191,9 @@ internal class BookStorage(private val context: Context) {
         }
     }
 
-    suspend fun library(): List<LibraryBook> = withContext(Dispatchers.IO) {
+    suspend fun library(): List<LibraryBook> = libraryChanges.withLock { readLibrary() }
+
+    private suspend fun readLibrary(): List<LibraryBook> = withContext(Dispatchers.IO) {
         pruneAudio()
         val epubBooks = folder.listFiles().orEmpty()
             .filter { it.isFile && it.extension == "epub" && hash.matches(it.nameWithoutExtension) }
@@ -491,12 +527,18 @@ internal class BookStorage(private val context: Context) {
             }
             val id = digest.digest().joinToString("") { "%02x".format(it) }
             val saved = File(folder, "$id.epub")
-            val book = openBook(context, Uri.fromFile(if (saved.isFile) saved else temp), id)
-            check(saved.isFile || temp.renameTo(saved)) { "Folio could not save this EPUB." }
-            index(book)
-            book
+            libraryChanges.withLock {
+                val book = openBook(context, Uri.fromFile(if (saved.isFile) saved else temp), id)
+                check(saved.isFile || temp.renameTo(saved)) { "Folio could not save this EPUB." }
+                index(book)
+                book
+            }
         } finally {
             temp.delete()
         }
+    }
+
+    private companion object {
+        val libraryChanges = Mutex()
     }
 }

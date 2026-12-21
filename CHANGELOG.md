@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Remove books from the offline library to delete Folio’s EPUB copy, generated audio, and local progress. Progress already synced to Calibre-Web is kept.
 - Sync Calibre-Web reading and listening positions, narrator, speed, bookmarks, and pronunciation lists through a custom metadata column. Use **Continue reading** to resume or download in-progress books on another device.
 - Keep Calibre-Web setup errors visible when saving server settings, including when sync is enabled.
 - Opt in to sign-in and sync for an HTTP-only Calibre-Web server on a trusted network.
