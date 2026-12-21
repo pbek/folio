@@ -14,7 +14,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 internal suspend fun seedScreenshotLibrary(storage: BookStorage): Book {
-    val atlas = storage.import {
+    val atlas = storage.import(BookOrigin.CalibreWeb) {
         demoEpub("small-hours", "A Map of Small Hours", "Iris Bell",
             listOf("The Night Train" to listOf("Every window along the night train held a small and passing world.")),
             listOf("A MAP OF", "SMALL HOURS"), "#51445F", "#17182C").inputStream()
@@ -27,6 +27,7 @@ internal suspend fun seedScreenshotLibrary(storage: BookStorage): Book {
             listOf("LETTERS FROM", "THE ORCHARD"), "#4A5947", "#1F2C24").inputStream()
     }
     storage.select(letters)
+    storage.setFinished(letters.id, true)
     return storage.import {
         demoEpub("lantern", sampleBook.title, "A Folio original",
             sampleBook.chapters.mapIndexed { index, chapter ->

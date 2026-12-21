@@ -50,8 +50,8 @@ own library and bookmarks.
 
 | Player | Read along | Full-screen ebook | Offline library | Book sources |
 | :---: | :---: | :---: | :---: | :---: |
-| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Audiobook player with cover art" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Reader with the narrated passage highlighted" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Full-screen EPUB page with the reader controls hidden" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Library with saved listening positions" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Source picker with local files and Calibre-Web" width="150"> |
-| Listen and skip between passages. | Follow the highlighted text as it’s narrated. | Read the original EPUB page without toolbars. | Pick up each book where you left off. | Open a local EPUB or browse Calibre-Web. |
+| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Audiobook player with Read along and Read ebook buttons side by side" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Reader with the narrated passage highlighted and playback controls below" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Full-screen EPUB page with the reader controls hidden" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Offline library with book sources and listening status" width="150"> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Source picker with local files and Calibre-Web" width="150"> |
+| Listen or open either reading mode. | Follow the narration and skip by passage or chapter. | Read the original EPUB page without toolbars. | See where books came from and pick up where you left off. | Open a local EPUB or browse Calibre-Web. |
 
 ## Build and run
 
