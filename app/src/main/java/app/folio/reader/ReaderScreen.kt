@@ -27,7 +27,13 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 @Composable
-internal fun ReaderScreen(book: Book, playback: Playback, books: BookStorage, close: () -> Unit, toggle: () -> Unit) {
+internal fun ReaderScreen(
+    book: Book,
+    playback: Playback,
+    books: BookStorage,
+    close: () -> Unit,
+    send: (String, Int) -> Unit,
+) {
     BackHandler(onBack = close)
     val audioChapter = playback.chapter.coerceIn(book.chapters.indices)
     var browseChapter by rememberSaveable { mutableIntStateOf(audioChapter) }
@@ -52,6 +58,27 @@ internal fun ReaderScreen(book: Book, playback: Playback, books: BookStorage, cl
                 } else null,
                 shape = CircleShape,
             )
+        }
+        if (!follow && book.chapters.size > 1) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                IconButton({ browseChapter = index - 1 }, enabled = index > 0) {
+                    FolioGlyph(
+                        FolioIcon.Previous, LocalContentColor.current, Modifier.size(21.dp),
+                        label = "Browse previous chapter",
+                    )
+                }
+                Text("Browse chapters", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                IconButton({ browseChapter = index + 1 }, enabled = index < book.chapters.lastIndex) {
+                    FolioGlyph(
+                        FolioIcon.Next, LocalContentColor.current, Modifier.size(21.dp),
+                        label = "Browse next chapter",
+                    )
+                }
+            }
         }
         HorizontalDivider(color = colors.outlineVariant)
         key(index) {
@@ -135,28 +162,14 @@ internal fun ReaderScreen(book: Book, playback: Playback, books: BookStorage, cl
             Column {
                 HorizontalDivider(color = colors.outlineVariant)
                 BookmarkControls(book, books, playback.canReturnFromBookmark, onJump = { follow = true })
-                Row(
-                    Modifier.fillMaxWidth().background(colors.surfaceContainer)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    IconButton({ browseChapter = index - 1; follow = false }, enabled = index > 0) {
-                        FolioGlyph(FolioIcon.Previous, LocalContentColor.current, Modifier.size(21.dp), label = "Previous chapter")
-                    }
-                    FilledTonalButton(
-                        toggle, shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
-                    ) {
-                        FolioButtonLabel(
-                            if (playback.playRequested) "Pause audio" else "Play audio",
-                            if (playback.playRequested) FolioIcon.Pause else FolioIcon.Play, iconSize = 17,
-                        )
-                    }
-                    IconButton({ browseChapter = index + 1; follow = false }, enabled = index < book.chapters.lastIndex) {
-                        FolioGlyph(FolioIcon.Next, LocalContentColor.current, Modifier.size(21.dp), label = "Next chapter")
-                    }
-                }
+                PlaybackControls(
+                    book, playback,
+                    Modifier.background(colors.surfaceContainer).padding(vertical = 8.dp),
+                    send = { action, argument ->
+                        if (action != "toggle") follow = true
+                        send(action, argument)
+                    },
+                )
             }
         }
     }

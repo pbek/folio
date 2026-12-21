@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity() {
         if (readerOpen && readingBook != null) {
             key(readingBook.id) {
                 ReaderScreen(readingBook, playback, books, close = { readerOpen = false },
-                    toggle = { ListeningRoom.send(this, "toggle") })
+                    send = { action, index -> ListeningRoom.send(this, action, index) })
             }
             return
         }
@@ -356,43 +356,7 @@ private fun BookPlayer(
                 ListeningTimeStat("Left in chapter", chapterTime.remainingMs, Modifier.weight(1f),
                     accent = colors.primary, alignment = Alignment.End, textAlign = TextAlign.End)
             }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TransportButton(FolioIcon.Previous, "Previous chapter", chapterIndex > 0) {
-                    send("chapter", chapterIndex - 1)
-                }
-                Spacer(Modifier.width(6.dp))
-                TransportButton(FolioIcon.SkipBack, "Back a passage", state.canSkipBack) { send("skip", -1) }
-                Spacer(Modifier.width(10.dp))
-                FilledIconButton(
-                    { send("toggle", 0) }, Modifier.size(72.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = colors.primary, contentColor = colors.onPrimary,
-                    ),
-                ) {
-                    if (state.waiting) {
-                        CircularProgressIndicator(
-                            Modifier.size(24.dp).semantics { contentDescription = "Pause narration" },
-                            color = LocalContentColor.current, strokeWidth = 2.5.dp,
-                        )
-                    } else {
-                        FolioGlyph(
-                            if (state.playRequested) FolioIcon.Pause else FolioIcon.Play,
-                            LocalContentColor.current, Modifier.size(28.dp),
-                            label = if (state.playRequested) "Pause narration" else "Play narration",
-                        )
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                TransportButton(FolioIcon.SkipForward, "Skip passage", state.canSkipForward) { send("skip", 1) }
-                Spacer(Modifier.width(6.dp))
-                TransportButton(FolioIcon.Next, "Next chapter", chapterIndex < book.chapters.lastIndex) {
-                    send("chapter", chapterIndex + 1)
-                }
-            }
+            PlaybackControls(book, state, Modifier.padding(top = 16.dp), send = send)
             HorizontalDivider(Modifier.padding(top = 18.dp, bottom = 14.dp), color = colors.outlineVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -563,13 +527,6 @@ private fun BookListeningProgress(time: ListeningTime, modifier: Modifier = Modi
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun TransportButton(icon: FolioIcon, label: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.size(48.dp), enabled = enabled) {
-        FolioGlyph(icon, LocalContentColor.current, Modifier.size(22.dp), label = label)
     }
 }
 
