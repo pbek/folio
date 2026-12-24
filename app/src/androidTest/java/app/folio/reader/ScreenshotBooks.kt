@@ -45,7 +45,12 @@ internal suspend fun seedScreenshotLibrary(storage: BookStorage): Book {
 private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 internal fun demoEpub(id: String, title: String, author: String, chapters: List<Pair<String, List<String>>>,
-    coverTitle: List<String>, sky: String, sea: String, illustrated: Boolean = false): ByteArray {
+    coverTitle: List<String>, sky: String, sea: String, illustrated: Boolean = false,
+    rightToLeft: Boolean = false): ByteArray {
+    val version = if (rightToLeft) "3.0" else "2.0"
+    val language = if (rightToLeft) "ar" else "en"
+    val direction = if (rightToLeft) """ dir="rtl"""" else ""
+    val progression = if (rightToLeft) """ page-progression-direction="rtl"""" else ""
     val bytes = ByteArrayOutputStream()
     ZipOutputStream(bytes).use { zip ->
         val mimetype = "application/epub+zip".toByteArray()
@@ -73,17 +78,17 @@ internal fun demoEpub(id: String, title: String, author: String, chapters: List<
         }
         val spine = chapters.indices.joinToString("") { """<itemref idref="ch$it"/>""" }
         text("book.opf", """
-            <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">
+            <package xmlns="http://www.idpf.org/2007/opf" version="$version" unique-identifier="id">
               <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
                 <dc:identifier id="id">folio-demo-$id</dc:identifier>
                 <dc:title>${escape(title)}</dc:title><dc:creator>${escape(author)}</dc:creator>
-                <dc:language>en</dc:language><meta name="cover" content="cover"/>
+                <dc:language>$language</dc:language><meta name="cover" content="cover"/>
               </metadata>
               <manifest>
                 <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
                 <item id="cover" href="cover.jpg" media-type="image/jpeg"/>$manifest
               </manifest>
-              <spine toc="ncx">$spine</spine>
+              <spine toc="ncx"$progression>$spine</spine>
             </package>
         """)
         val navigation = chapters.mapIndexed { index, (label, paragraphs) ->
@@ -92,8 +97,8 @@ internal fun demoEpub(id: String, title: String, author: String, chapters: List<
                 """<p><em>Illustrated edition</em></p><img src="cover.jpg" alt="Harbor illustration" style="width: 8em;" />"""
             } else ""
             text("ch$index.xhtml", """
-                <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">
-                  <head><title>${escape(label)}</title></head><body>$content$illustration</body>
+                <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="$language"$direction>
+                  <head><title>${escape(label)}</title></head><body$direction>$content$illustration</body>
                 </html>
             """)
             """<navPoint id="ch$index" playOrder="${index + 1}"><navLabel><text>${escape(label)}</text></navLabel><content src="ch$index.xhtml"/></navPoint>"""

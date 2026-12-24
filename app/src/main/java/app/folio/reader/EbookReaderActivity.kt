@@ -36,6 +36,7 @@ import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
+import org.readium.r2.navigator.preferences.ReadingProgression
 import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.navigator.util.DirectionalNavigationAdapter
 import org.readium.r2.shared.ExperimentalReadiumApi
@@ -135,7 +136,7 @@ class EbookReaderActivity : FragmentActivity() {
                     if (opened != null && error == null) {
                         val container = remember { FragmentContainerView(this).apply { id = R.id.ebook_pages } }
                         AndroidView(factory = { container }, modifier = Modifier.fillMaxSize())
-                        LaunchedEffect(opened, container) {
+                        LaunchedEffect(opened, container, fullScreen) {
                             lifecycle.withResumed { showPages(opened, bookId, container) }
                         }
                     }
@@ -163,7 +164,9 @@ class EbookReaderActivity : FragmentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(FULL_SCREEN, fullScreen)
-        requestedLocation?.let { outState.putString(OPEN_BOOKMARK, it.toJSON().toString()) }
+        (navigator?.currentLocator?.value ?: requestedLocation)?.let {
+            outState.putString(OPEN_BOOKMARK, it.toJSON().toString())
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -253,6 +256,17 @@ class EbookReaderActivity : FragmentActivity() {
         }
 
     private fun updateFullScreen(enabled: Boolean) {
+        val pages = navigator
+        if (fullScreen && !enabled && pages != null && publication?.metadata?.layout != Layout.FIXED) {
+            val settings = pages.settings.value
+            if (settings.readingProgression == ReadingProgression.RTL && !settings.scroll) {
+                // Readium can retain the full-screen column width when a paginated RTL page shrinks.
+                // Remount it in the framed reader at the same reading position.
+                requestedLocation = pages.currentLocator.value
+                supportFragmentManager.commitNow { remove(pages) }
+                navigator = null
+            }
+        }
         fullScreen = enabled
         showFullScreenExit = enabled
         val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -319,7 +333,7 @@ class EbookReaderActivity : FragmentActivity() {
             pages.addInputListener(DirectionalNavigationAdapter(pages, animatedTransition = true))
             navigator = pages
             requestedLocation = null
-            lifecycleScope.launch {
+            pages.lifecycleScope.launch {
                 pages.currentLocator.collect { books.saveReadingLocation(bookId, it) }
             }
         } catch (failure: Exception) {

@@ -1,6 +1,8 @@
 package app.folio.reader
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.view.View
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -254,6 +256,62 @@ class EbookReaderTest {
             compose.waitUntil(timeoutMillis = 5_000) { ListeningRoom.service == null }
             ListeningRoom.book.value = null
             ListeningRoom.playback.value = Playback()
+        }
+    }
+
+    @Test fun restoresRtlPageMarginsAfterRotatingInFullScreen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val books = BookStorage(context)
+        val firstChapter = "في الصباح."
+        val text = "استيقظت المدينة على ضوء الصباح. كان النهر هادئًا والمراكب تنتظر عند الشاطئ."
+        val book = runBlocking {
+            books.import {
+                demoEpub(
+                    UUID.randomUUID().toString(), "رحلة", "Folio",
+                    listOf("البداية" to listOf(firstChapter), "المكتبة" to List(3) { text }),
+                    listOf("Folio"), "#51445F", "#17182C", rightToLeft = true,
+                ).inputStream()
+            }
+        }
+        val intent = Intent(context, EbookReaderActivity::class.java).putExtra("bookId", book.id)
+        ActivityScenario.launch<EbookReaderActivity>(intent).use { scenario ->
+            lateinit var reader: EbookReaderActivity
+            fun rotate(request: Int, orientation: Int) {
+                scenario.onActivity { it.requestedOrientation = request }
+                compose.waitUntil(timeoutMillis = 15_000) {
+                    var rotated = false
+                    scenario.onActivity {
+                        reader = it
+                        rotated = it.resources.configuration.orientation == orientation
+                    }
+                    rotated
+                }
+            }
+
+            rotate(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+            compose.waitForEbookPage(reader, "document.querySelector('p')?.textContent === '$firstChapter'")
+            compose.onNodeWithText("Contents").performClick()
+            compose.onNodeWithText("المكتبة").performClick()
+            val pageHasMargins = """
+                (() => {
+                    const paragraph = document.querySelector('p');
+                    if (paragraph?.textContent !== '$text' || getComputedStyle(paragraph).direction !== 'rtl') return false;
+                    const bounds = paragraph.getBoundingClientRect();
+                    return bounds.left >= 12 && bounds.right <= innerWidth - 12;
+                })()
+            """.trimIndent()
+            compose.waitForEbookPage(reader, pageHasMargins)
+            compose.waitUntil(timeoutMillis = 10_000) {
+                books.readingLocation(book.id)?.href?.toString()?.endsWith("ch1.xhtml") == true
+            }
+            compose.onNodeWithContentDescription("Full screen").performClick()
+            rotate(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
+            compose.waitForEbookPage(reader, "document.querySelector('p')?.textContent === '$text'")
+            rotate(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+            compose.waitForEbookPage(reader, "document.querySelector('p')?.textContent === '$text'")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithContentDescription("Full screen").assertExists()
+            compose.waitForEbookPage(reader, pageHasMargins)
         }
     }
 }
