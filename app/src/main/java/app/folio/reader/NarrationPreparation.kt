@@ -172,6 +172,22 @@ internal data class ChargingReading(val chargeUah: Long, val full: Boolean) {
         }
 }
 
+internal class ChargingConfirmation(first: ChargingReading, startedAtMs: Long) {
+    private var baseline = first
+    private var baselineAtMs = startedAtMs
+    private var previous = first
+
+    fun observe(current: ChargingReading, nowMs: Long): Boolean {
+        // A brief dip during charging can recover. At full, require a fresh stable window after a drop.
+        if (current.full != baseline.full || (current.full && current.chargeUah < previous.chargeUah)) {
+            baseline = current
+            baselineAtMs = nowMs
+        }
+        previous = current
+        return current.confirmsSupplySince(baseline, nowMs - baselineAtMs)
+    }
+}
+
 private class ChargingSupply(private val context: Context) {
     private val battery = context.getSystemService(BatteryManager::class.java)
     private val batteryStatus = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
@@ -179,17 +195,14 @@ private class ChargingSupply(private val context: Context) {
 
     suspend fun confirm(): Boolean {
         val first = read() ?: return false
-        val start = SystemClock.elapsedRealtime()
-        var previous = first
+        val confirmation = ChargingConfirmation(first, SystemClock.elapsedRealtime())
         repeat(9) {
             delay(10_000L)
             val current = read() ?: return false
-            if (current.chargeUah < previous.chargeUah) return false
-            if (current.confirmsSupplySince(first, SystemClock.elapsedRealtime() - start)) {
+            if (confirmation.observe(current, SystemClock.elapsedRealtime())) {
                 confirmed = current
                 return true
             }
-            previous = current
         }
         return false
     }
