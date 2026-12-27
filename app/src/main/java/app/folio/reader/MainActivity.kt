@@ -21,6 +21,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
         var menuOpen by remember { mutableStateOf(false) }
         var aboutOpen by rememberSaveable { mutableStateOf(false) }
         var settingsTransferOpen by rememberSaveable { mutableStateOf(false) }
+        var narrationStorageOpen by rememberSaveable { mutableStateOf(false) }
         var calibreSyncOpen by rememberSaveable { mutableStateOf(false) }
         fun showBook(value: Book) {
             books.select(value)
@@ -115,6 +117,7 @@ class MainActivity : ComponentActivity() {
                 menuOpen = false
                 aboutOpen = false
                 settingsTransferOpen = false
+                narrationStorageOpen = false
                 calibreSyncOpen = false
                 importError = null
                 try {
@@ -244,6 +247,11 @@ class MainActivity : ComponentActivity() {
                             onClick = { menuOpen = false; calibreSyncOpen = true },
                         )
                         DropdownMenuItem(
+                            text = { Text("Narration storage") },
+                            leadingIcon = { FolioGlyph(FolioIcon.Speaker, colors.primary, Modifier.size(18.dp)) },
+                            onClick = { menuOpen = false; narrationStorageOpen = true },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Transfer settings") },
                             leadingIcon = { FolioGlyph(FolioIcon.Clipboard, colors.primary, Modifier.size(18.dp)) },
                             onClick = { menuOpen = false; settingsTransferOpen = true },
@@ -312,7 +320,37 @@ class MainActivity : ComponentActivity() {
         }
         if (aboutOpen) AboutDialog { aboutOpen = false }
         if (settingsTransferOpen) SettingsTransferDialog(books) { settingsTransferOpen = false }
+        if (narrationStorageOpen) NarrationStorageDialog { narrationStorageOpen = false }
         if (calibreSyncOpen) CalibreSyncDialog(book) { calibreSyncOpen = false }
+    }
+
+    @Composable
+    private fun NarrationStorageDialog(close: () -> Unit) {
+        var compressed by remember { mutableStateOf(NarrationEncoding.preferred(this) == NarrationEncoding.AAC) }
+        FolioDialog(
+            onDismiss = close,
+            title = "Narration storage",
+            icon = FolioIcon.Speaker,
+            confirmButton = { TextButton(onClick = close) { Text("Done") } },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().toggleable(compressed, role = Role.Switch) {
+                    compressed = it
+                    NarrationEncoding.save(this, if (it) NarrationEncoding.AAC else NarrationEncoding.WAV)
+                }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Compress new narration (AAC)", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Uses less storage but takes longer to save. Already saved audio is reused.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Switch(compressed, onCheckedChange = null)
+            }
+        }
     }
 }
 

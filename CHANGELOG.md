@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Turn on **Compress new narration (AAC)** under **Narration storage** in the app menu to save space. WAV remains the default, and Folio reuses audio it has already saved.
 - Restore right-to-left ebook margins after leaving full screen, including after rotating the device ([F-Droid merge request comment](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/63107#note_4567080198)).
 - Turn on **Show finished books** in **Continue reading** to browse and reopen completed Calibre-Web books.
 - Mark a book unfinished from its library menu without losing your place. The change syncs to Calibre-Web, including its native Read flag if enabled.

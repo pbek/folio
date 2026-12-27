@@ -16,6 +16,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.k2fsa.sherpa.onnx.GeneratedAudio
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
@@ -158,11 +159,29 @@ internal object Narrator {
 
     suspend fun prepare(context: Context, bookId: String, passage: Passage, voice: NarrationVoice) = withContext(Dispatchers.IO) {
         val spoken = forSynthesis(context, bookId, passage, voice)
-        val cache = NarrationCache(File(audioFolder(context), bookId), voice)
-        cache.find(spoken)?.let { return@withContext it }
+        val folder = File(audioFolder(context), bookId)
+        val encoding = NarrationEncoding.preferred(context)
+        val wav = NarrationCache(folder, voice)
+        val aac = NarrationCache(folder, voice, NarrationEncoding.AAC)
+        val preferred = if (encoding == NarrationEncoding.AAC) aac else wav
+        val other = if (encoding == NarrationEncoding.AAC) wav else aac
+        (preferred.find(spoken) ?: other.find(spoken))?.let { return@withContext it }
         lock.withLock {
-            cache.getOrRender(spoken) { file ->
-                render(context, spoken, voice, file)
+            (preferred.find(spoken) ?: other.find(spoken))?.let { return@withLock it }
+            val audio = synthesize(context, spoken, voice)
+            if (encoding == NarrationEncoding.AAC) {
+                try {
+                    return@withLock aac.getOrRender(spoken) { file ->
+                        writeAac(file, audio.samples, audio.sampleRate, spoken.pauseMs)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.w("Folio", "Could not cache AAC narration; using WAV", failure)
+                }
+            }
+            wav.getOrRender(spoken) { file ->
+                writeWav(file, audio.samples, audio.sampleRate, spoken.pauseMs)
             }
         }
     }
@@ -170,7 +189,10 @@ internal object Narrator {
     suspend fun preview(context: Context, passage: Passage, voice: NarrationVoice, file: File, bookId: String? = null) =
         withContext(Dispatchers.IO) {
             val spoken = if (bookId == null) passage else forSynthesis(context, bookId, passage, voice)
-            lock.withLock { render(context, spoken, voice, file) }
+            lock.withLock {
+                val audio = synthesize(context, spoken, voice)
+                writeWav(file, audio.samples, audio.sampleRate, spoken.pauseMs)
+            }
         }
 
     // The cache keys the text sent to the narrator, so unaffected passages stay reusable.
@@ -186,7 +208,7 @@ internal object Narrator {
         }
     }
 
-    private fun render(context: Context, passage: Passage, voice: NarrationVoice, file: File) {
+    private fun synthesize(context: Context, passage: Passage, voice: NarrationVoice): GeneratedAudio {
         if (engine != null && downloadedEngine != voice.downloadable) {
             engine?.free()
             engine = null
@@ -236,7 +258,7 @@ internal object Narrator {
             ))
         }
         check(audio == null || audio.samples.isNotEmpty()) { "The narrator returned empty audio." }
-        writeWav(file, audio?.samples ?: FloatArray(0), audio?.sampleRate ?: tts.sampleRate(), passage.pauseMs)
+        return audio ?: GeneratedAudio(FloatArray(0), tts.sampleRate())
     }
 
     // Sherpa reads the ONNX weights from assets, but eSpeak requires a real directory.
@@ -429,7 +451,7 @@ class NarrationService : MediaSessionService() {
     }
 
     // Media3's default foreground decision requires READY or BUFFERING. We also need
-    // foreground while the first WAV is being generated or the local playlist runs dry.
+    // foreground while the first passage is being generated or the local playlist runs dry.
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) = Unit
 
     override fun onTaskRemoved(rootIntent: Intent?) {

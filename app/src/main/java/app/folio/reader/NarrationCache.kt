@@ -1,5 +1,8 @@
 package app.folio.reader
 
+import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -9,7 +12,28 @@ import java.security.MessageDigest
 
 internal data class NarrationAudio(val file: File, val durationMs: Long)
 
-internal class NarrationCache(private val folder: File, private val voice: NarrationVoice = heartVoice) {
+internal enum class NarrationEncoding(val extension: String) {
+    WAV("wav"),
+    AAC("m4a");
+
+    companion object {
+        fun preferred(context: Context): NarrationEncoding =
+            if (preferences(context).getBoolean("compressAudio", false)) AAC else WAV
+
+        fun save(context: Context, encoding: NarrationEncoding) {
+            preferences(context).edit().putBoolean("compressAudio", encoding == AAC).apply()
+        }
+
+        private fun preferences(context: Context) =
+            context.getSharedPreferences("narration", Context.MODE_PRIVATE)
+    }
+}
+
+internal class NarrationCache(
+    private val folder: File,
+    private val voice: NarrationVoice = heartVoice,
+    private val encoding: NarrationEncoding = NarrationEncoding.WAV,
+) {
     fun find(passage: Passage): NarrationAudio? = find(fileFor(passage))
 
     // The narrator serializes writes. Reads can run concurrently because files are published atomically.
@@ -33,14 +57,19 @@ internal class NarrationCache(private val folder: File, private val voice: Narra
         // Bump the version when the model, voice, or audio format changes.
         val key = "${voice.cacheKey}:${passage.pauseMs}:${passage.text}"
         val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).toHexString()
-        return File(folder, "$hash.wav")
+        return File(folder, "$hash.${encoding.extension}")
     }
 
     private fun find(file: File): NarrationAudio? =
         if (file.isFile) duration(file)?.let { NarrationAudio(file, it) } else null
 
+    private fun duration(file: File): Long? = when (encoding) {
+        NarrationEncoding.WAV -> wavDuration(file)
+        NarrationEncoding.AAC -> aacDuration(file)
+    }
+
     // Read only the fixed header written by writeWav, rather than loading the samples.
-    private fun duration(file: File): Long? = try {
+    private fun wavDuration(file: File): Long? = try {
         RandomAccessFile(file, "r").use { input ->
             val header = ByteArray(44)
             input.readFully(header)
@@ -58,6 +87,28 @@ internal class NarrationCache(private val folder: File, private val voice: Narra
     } catch (_: IOException) {
         null
     }
+
+    private fun aacDuration(file: File): Long? {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(file.path)
+            if (extractor.trackCount != 1) return null
+            val format = extractor.getTrackFormat(0)
+            if (format.getString(MediaFormat.KEY_MIME) != MediaFormat.MIMETYPE_AUDIO_AAC ||
+                !format.containsKey(MediaFormat.KEY_DURATION)
+            ) return null
+            extractor.selectTrack(0)
+            val durationUs = format.getLong(MediaFormat.KEY_DURATION)
+            if (durationUs > 0 && extractor.sampleSize > 0) (durationUs / 1_000).coerceAtLeast(1)
+            else null
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        } finally {
+            extractor.release()
+        }
+    }
 }
 
 internal fun writeWav(file: File, samples: FloatArray, rate: Int, pauseMs: Int) {
@@ -67,7 +118,9 @@ internal fun writeWav(file: File, samples: FloatArray, rate: Int, pauseMs: Int) 
     pcm.putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
     pcm.put("data".toByteArray()).putInt(count * 2)
     for (sample in samples) {
-        pcm.putShort((sample.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort())
+        pcm.putShort(sample.toPcm16())
     }
     file.writeBytes(pcm.array())
 }
+
+internal fun Float.toPcm16(): Short = (coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
