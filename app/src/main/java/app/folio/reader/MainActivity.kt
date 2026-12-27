@@ -49,6 +49,9 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
+private val PlaybackSelectorHeight = 38.dp
+private val PlaybackSelectorVerticalPadding = 7.dp
+
 class MainActivity : ComponentActivity() {
     private val books by lazy { BookStorage(applicationContext) }
     private var pendingEpub by mutableStateOf<Uri?>(null)
@@ -477,7 +480,8 @@ private fun BookPlayer(
                         color = colors.primary.copy(alpha = .12f), contentColor = colors.primary,
                     ) {
                         Row(
-                            Modifier.padding(start = 12.dp, end = 9.dp, top = 7.dp, bottom = 7.dp),
+                            Modifier.heightIn(min = PlaybackSelectorHeight).padding(start = 12.dp, end = 9.dp)
+                                .padding(vertical = PlaybackSelectorVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             FolioGlyph(FolioIcon.Speaker, LocalContentColor.current, Modifier.size(15.dp))
@@ -692,18 +696,18 @@ private fun SpeedControl(speed: Float, send: (String, Int) -> Unit) {
             .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton({ send("speed", -1) }, Modifier.size(38.dp), enabled = speed > MIN_PLAYBACK_SPEED) {
+        IconButton({ send("speed", -1) }, Modifier.size(PlaybackSelectorHeight), enabled = speed > MIN_PLAYBACK_SPEED) {
             FolioGlyph(FolioIcon.Minus, LocalContentColor.current, Modifier.size(16.dp), label = "Decrease playback speed")
         }
         Text(
             String.format(Locale.US, "%.2f×", speed), color = colors.onSurface,
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.widthIn(min = 44.dp).semantics {
+            modifier = Modifier.widthIn(min = 44.dp).padding(vertical = PlaybackSelectorVerticalPadding).semantics {
                 contentDescription = "Playback speed $speed times"
             },
             textAlign = TextAlign.Center,
         )
-        IconButton({ send("speed", 1) }, Modifier.size(38.dp), enabled = speed < MAX_PLAYBACK_SPEED) {
+        IconButton({ send("speed", 1) }, Modifier.size(PlaybackSelectorHeight), enabled = speed < MAX_PLAYBACK_SPEED) {
             FolioGlyph(FolioIcon.Plus, LocalContentColor.current, Modifier.size(16.dp), label = "Increase playback speed")
         }
     }

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- See how much narration is cached ahead of your current listening position and when Folio is preparing more, below the playback speed control.
+- See how much narration is cached ahead and when Folio is preparing more, beside the passage details. The narrator and playback speed controls have matching heights.
 - Turn on **Prepare narration while charging** under **Narration storage** to cache 30 minutes, 1 hour, or 2 hours ahead in your current book, even while listening. Folio gives playback priority and checks that the battery is gaining charge or remains full.
 - Turn on **Compress new narration (AAC)** under **Narration storage** in the app menu to save space. WAV remains the default, and Folio reuses audio it has already saved.
 - Restore right-to-left ebook margins after leaving full screen, including after rotating the device ([F-Droid merge request comment](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/63107#note_4567080198)).
