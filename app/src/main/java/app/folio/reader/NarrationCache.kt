@@ -12,6 +12,17 @@ import java.security.MessageDigest
 
 internal data class NarrationAudio(val file: File, val durationMs: Long)
 
+internal data class CachedNarrationAhead(
+    val passageIndex: Int,
+    val voice: NarrationVoice,
+    val durationMs: Long,
+    val firstPassageMs: Long,
+) {
+    fun remainingMs(offsetMs: Long): Long = durationMs - offsetMs.coerceIn(0, firstPassageMs)
+}
+
+internal data class NarrationCacheActivity(val bookId: String, val voice: NarrationVoice)
+
 internal enum class NarrationEncoding(val extension: String) {
     WAV("wav"),
     AAC("m4a");
@@ -22,11 +33,21 @@ internal enum class NarrationEncoding(val extension: String) {
 
         fun save(context: Context, encoding: NarrationEncoding) {
             preferences(context).edit().putBoolean("compressAudio", encoding == AAC).apply()
+            Narrator.invalidateCacheReadout()
         }
 
         private fun preferences(context: Context) =
             context.getSharedPreferences("narration", Context.MODE_PRIVATE)
     }
+}
+
+internal class NarrationCacheFormats(folder: File, voice: NarrationVoice, val encoding: NarrationEncoding) {
+    val wav = NarrationCache(folder, voice)
+    val aac = NarrationCache(folder, voice, NarrationEncoding.AAC)
+    private val preferred = if (encoding == NarrationEncoding.AAC) aac else wav
+    private val other = if (encoding == NarrationEncoding.AAC) wav else aac
+
+    fun find(passage: Passage): NarrationAudio? = preferred.find(passage) ?: other.find(passage)
 }
 
 internal class NarrationCache(

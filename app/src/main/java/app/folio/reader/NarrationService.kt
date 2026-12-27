@@ -34,8 +34,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -139,15 +148,66 @@ internal object ListeningRoom {
 
 /** Retains one native model per process, and never runs inference concurrently. */
 internal object Narrator {
+    private data class CacheRevision(val writes: Long = 0, val invalidations: Long = 0)
+
     private val lock = Mutex()
+    private val cacheRevision = MutableStateFlow(CacheRevision())
+    private val activeWrite = MutableStateFlow<NarrationCacheActivity?>(null)
+    val cacheActivity = activeWrite.asStateFlow()
     private var engine: OfflineTts? = null
     private var downloadedEngine = false
 
     private fun audioFolder(context: Context) = File(context.filesDir, "narration")
 
+    fun invalidateCacheReadout() {
+        cacheRevision.update { it.copy(invalidations = it.invalidations + 1) }
+    }
+
+    fun observeCachedAhead(context: Context, book: Book) = flow {
+        val starts = ListeningRoom.playback.map {
+            val index = book.timeline.index(BookPosition(it.chapter, it.passage))
+            Triple(index, it.voice, it.finished)
+        }.distinctUntilChanged()
+        var window = PreparedNarrationWindow(0)
+        var lastVoice: NarrationVoice? = null
+        var lastInvalidation = -1L
+        var rules = emptyMap<String, String>()
+
+        starts.combine(cacheRevision) { start, revision -> start to revision }
+            .collect { (start, revision) ->
+                val (index, voice, finished) = start
+                if (finished) {
+                    emit(CachedNarrationAhead(index, voice, 0, 0))
+                    return@collect
+                }
+                if (lastVoice != voice || lastInvalidation != revision.invalidations) {
+                    window = PreparedNarrationWindow(index)
+                    lastVoice = voice
+                    lastInvalidation = revision.invalidations
+                    rules = rulesFor(context, book.id, voice)
+                }
+
+                // Keep the already validated range and only inspect newly reachable files.
+                window.moveTo(index, 0)
+                val cache = caches(context, book.id, voice)
+                while (window.next < book.timeline.size) {
+                    currentCoroutineContext().ensureActive()
+                    val position = book.timeline.position(window.next)
+                    val passage = book.chapters[position.chapter].passages[position.passage]
+                    val audio = cache.find(passage.forSynthesis(rules)) ?: break
+                    window.append(audio.durationMs)
+                }
+                emit(CachedNarrationAhead(index, voice, window.moveTo(index, 0), window.firstPassageMs))
+            }
+    }.flowOn(Dispatchers.IO)
+
     suspend fun clear(context: Context, bookId: String) = withContext(Dispatchers.IO) {
         lock.withLock {
-            check(File(audioFolder(context), bookId).deleteRecursively()) { "Could not clear saved audio." }
+            try {
+                check(File(audioFolder(context), bookId).deleteRecursively()) { "Could not clear saved audio." }
+            } finally {
+                invalidateCacheReadout()
+            }
         }
     }
 
@@ -155,8 +215,9 @@ internal object Narrator {
         val candidates = audioFolder(context).listFiles().orEmpty().filter { it.isDirectory && shouldRemove(it) }
         if (candidates.isNotEmpty()) lock.withLock {
             for (folder in candidates) {
-                if (shouldRemove(folder) && !folder.deleteRecursively()) {
-                    android.util.Log.w("Folio", "Could not clean up saved audio")
+                if (shouldRemove(folder)) {
+                    if (!folder.deleteRecursively()) android.util.Log.w("Folio", "Could not clean up saved audio")
+                    invalidateCacheReadout()
                 }
             }
         }
@@ -181,39 +242,48 @@ internal object Narrator {
         checkSupply: (startingPassage: Boolean) -> Boolean,
     ): NarrationAudio? = withContext(Dispatchers.IO) {
         if (!checkSupply(true)) return@withContext null
-        val spoken = forSynthesis(context, bookId, passage, voice)
-        val folder = File(audioFolder(context), bookId)
-        val encoding = NarrationEncoding.preferred(context)
-        val wav = NarrationCache(folder, voice)
-        val aac = NarrationCache(folder, voice, NarrationEncoding.AAC)
-        val preferred = if (encoding == NarrationEncoding.AAC) aac else wav
-        val other = if (encoding == NarrationEncoding.AAC) wav else aac
-        (preferred.find(spoken) ?: other.find(spoken))?.let { return@withContext it }
+        val spoken = passage.forSynthesis(rulesFor(context, bookId, voice))
+        val cache = caches(context, bookId, voice)
+        cache.find(spoken)?.let { return@withContext it }
         lock.withLock {
             if (!checkSupply(true)) return@withLock null
-            (preferred.find(spoken) ?: other.find(spoken))?.let { return@withLock it }
-            val audio = synthesize(context, spoken, voice)
-            if (!checkSupply(false)) return@withLock null
-            if (encoding == NarrationEncoding.AAC) {
-                try {
-                    return@withLock aac.getOrRender(spoken) { file ->
-                        writeAac(file, audio.samples, audio.sampleRate, spoken.pauseMs)
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    android.util.Log.w("Folio", "Could not cache AAC narration; using WAV", failure)
+            cache.find(spoken)?.let { return@withLock it }
+            activeWrite.value = NarrationCacheActivity(bookId, voice)
+            try {
+                val audio = synthesize(context, spoken, voice)
+                if (!checkSupply(false)) return@withLock null
+                val saved = cache.write(spoken, audio)
+                cacheRevision.update { it.copy(writes = it.writes + 1) }
+                saved
+            } finally {
+                activeWrite.value = null
+            }
+        }
+    }
+
+    private fun caches(context: Context, bookId: String, voice: NarrationVoice) =
+        NarrationCacheFormats(File(audioFolder(context), bookId), voice, NarrationEncoding.preferred(context))
+
+    private fun NarrationCacheFormats.write(passage: Passage, audio: GeneratedAudio): NarrationAudio {
+        if (encoding == NarrationEncoding.AAC) {
+            try {
+                return aac.getOrRender(passage) { file ->
+                    writeAac(file, audio.samples, audio.sampleRate, passage.pauseMs)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                android.util.Log.w("Folio", "Could not cache AAC narration; using WAV", failure)
             }
-            wav.getOrRender(spoken) { file ->
-                writeWav(file, audio.samples, audio.sampleRate, spoken.pauseMs)
-            }
+        }
+        return wav.getOrRender(passage) { file ->
+            writeWav(file, audio.samples, audio.sampleRate, passage.pauseMs)
         }
     }
 
     suspend fun preview(context: Context, passage: Passage, voice: NarrationVoice, file: File, bookId: String? = null) =
         withContext(Dispatchers.IO) {
-            val spoken = if (bookId == null) passage else forSynthesis(context, bookId, passage, voice)
+            val spoken = if (bookId == null) passage else passage.forSynthesis(rulesFor(context, bookId, voice))
             lock.withLock {
                 val audio = synthesize(context, spoken, voice)
                 writeWav(file, audio.samples, audio.sampleRate, spoken.pauseMs)
@@ -221,10 +291,11 @@ internal object Narrator {
         }
 
     // The cache keys the text sent to the narrator, so unaffected passages stay reusable.
-    private fun forSynthesis(context: Context, bookId: String, passage: Passage, voice: NarrationVoice): Passage =
-        if (voice.downloadable) passage else passage.copy(
-            text = spokenText(passage.text, PronunciationStore(context).rules(bookId)),
-        )
+    private fun rulesFor(context: Context, bookId: String, voice: NarrationVoice): Map<String, String> =
+        if (voice.downloadable) emptyMap() else PronunciationStore(context).rules(bookId)
+
+    private fun Passage.forSynthesis(rules: Map<String, String>): Passage =
+        if (rules.isEmpty()) this else copy(text = spokenText(text, rules))
 
     suspend fun releaseDownloadedModel() = lock.withLock {
         if (downloadedEngine) {

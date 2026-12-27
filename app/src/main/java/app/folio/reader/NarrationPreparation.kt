@@ -140,6 +140,7 @@ class NarrationPreparationWorker(context: Context, parameters: WorkerParameters)
 internal class PreparedNarrationWindow(start: Int) {
     private val durations = ArrayDeque<Long>()
     private var totalMs = 0L
+    val firstPassageMs: Long get() = durations.firstOrNull() ?: 0
     var next = start
         private set
 
@@ -152,7 +153,7 @@ internal class PreparedNarrationWindow(start: Int) {
         } else {
             repeat(index - first) { totalMs -= durations.removeFirst() }
         }
-        return totalMs - offsetMs.coerceIn(0, durations.firstOrNull() ?: 0)
+        return totalMs - offsetMs.coerceIn(0, firstPassageMs)
     }
 
     fun append(durationMs: Long) {

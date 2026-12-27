@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -464,8 +466,12 @@ private fun BookPlayer(
             }
             PlaybackControls(book, state, Modifier.padding(top = 16.dp), send = send)
             HorizontalDivider(Modifier.padding(top = 18.dp, bottom = 14.dp), color = colors.outlineVariant)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(Modifier.weight(1f)) {
                     Surface(
                         onClick = voices, shape = CircleShape,
                         color = colors.primary.copy(alpha = .12f), contentColor = colors.primary,
@@ -484,18 +490,24 @@ private fun BookPlayer(
                             FolioGlyph(FolioIcon.Forward, LocalContentColor.current, Modifier.size(13.dp))
                         }
                     }
+                }
+                SpeedControl(state.speed, send)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         "Passage ${state.passage.coerceIn(chapter.passages.indices) + 1} of ${chapter.passages.size}",
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(top = 4.dp),
                     )
                     Text(
                         "≈ ${number.format(wordsRead)} / ${number.format(chapter.words)} words",
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
                     )
                 }
-                Spacer(Modifier.width(10.dp))
-                SpeedControl(state.speed, send)
+                key(book.id) { NarrationCacheReadout(book, state, Modifier.weight(1f)) }
             }
         }
     }
@@ -569,6 +581,42 @@ private fun BookPlayer(
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 112.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun NarrationCacheReadout(book: Book, state: Playback, modifier: Modifier = Modifier) {
+    val context = LocalContext.current.applicationContext
+    val cachedAhead by remember(context, book) { Narrator.observeCachedAhead(context, book) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val activity by Narrator.cacheActivity.collectAsStateWithLifecycle()
+    val preparing = activity?.let { it.bookId == book.id && it.voice == state.voice } == true
+    val index = book.timeline.index(BookPosition(state.chapter, state.passage))
+    val remainingMs = cachedAhead?.takeIf { it.passageIndex == index && it.voice == state.voice }
+        ?.remainingMs(state.passageOffsetMs)
+    val label = when {
+        state.finished -> "No audio cached ahead"
+        remainingMs == null -> "Checking saved audio…"
+        remainingMs == 0L -> "No audio cached ahead"
+        else -> "${formatListeningTime(remainingMs / state.speed.toDouble())} cached ahead"
+    }
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(label, textAlign = TextAlign.End, style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (preparing) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
+                Text("Preparing cache…", textAlign = TextAlign.End, style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }

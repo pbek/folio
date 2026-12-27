@@ -73,5 +73,6 @@ internal class PronunciationStore(private val context: Context) {
                 putString(key, json.toString())
             }
         }
+        Narrator.invalidateCacheReadout()
     }
 }
