@@ -324,33 +324,78 @@ class MainActivity : ComponentActivity() {
         if (calibreSyncOpen) CalibreSyncDialog(book) { calibreSyncOpen = false }
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun NarrationStorageDialog(close: () -> Unit) {
         var compressed by remember { mutableStateOf(NarrationEncoding.preferred(this) == NarrationEncoding.AAC) }
+        var prepareWhileCharging by remember { mutableStateOf(NarrationPreparation.enabled(this)) }
+        var ahead by remember { mutableStateOf(NarrationPreparation.ahead(this)) }
         FolioDialog(
             onDismiss = close,
             title = "Narration storage",
             icon = FolioIcon.Speaker,
             confirmButton = { TextButton(onClick = close) { Text("Done") } },
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().toggleable(compressed, role = Role.Switch) {
-                    compressed = it
-                    NarrationEncoding.save(this, if (it) NarrationEncoding.AAC else NarrationEncoding.WAV)
-                }.padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Compress new narration (AAC)", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Uses less storage but takes longer to save. Already saved audio is reused.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                NarrationStorageOption(
+                    "Compress new narration (AAC)",
+                    "Uses less storage but takes longer to save. Already saved audio is reused.",
+                    compressed,
+                ) {
+                    compressed = it
+                    NarrationEncoding.save(this@MainActivity, if (it) NarrationEncoding.AAC else NarrationEncoding.WAV)
                 }
-                Switch(compressed, onCheckedChange = null)
+                NarrationStorageOption(
+                    "Prepare narration while charging",
+                    "Prepares your current book when the battery is gaining charge or stays full. Playback takes priority.",
+                    prepareWhileCharging,
+                ) {
+                    prepareWhileCharging = it
+                    NarrationPreparation.save(this@MainActivity, it)
+                }
+                if (prepareWhileCharging) {
+                    Text("Audio to prepare ahead", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (choice in NarrationAhead.entries) {
+                            FilterChip(
+                                selected = ahead == choice,
+                                onClick = {
+                                    if (ahead != choice) {
+                                        ahead = choice
+                                        NarrationPreparation.saveAhead(this@MainActivity, choice)
+                                    }
+                                },
+                                label = { Text(choice.label) },
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun NarrationStorageOption(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(description, style = MaterialTheme.typography.bodyMedium)
+        }
+        Switch(checked, onCheckedChange = null)
     }
 }
 

@@ -66,10 +66,11 @@ internal data class Playback(
 internal object ListeningRoom {
     val book = MutableStateFlow<Book?>(null)
     val playback = MutableStateFlow(Playback())
+    val playbackNeedsAudio = MutableStateFlow(false)
     var service: NarrationService? = null
-    private val clearingAudio = mutableSetOf<String>()
+    private val clearingAudio = MutableStateFlow(emptySet<String>())
 
-    fun isClearingAudio(id: String) = id in clearingAudio
+    fun isClearingAudio(id: String) = id in clearingAudio.value
 
     fun refreshSavedPlayback(current: Book, storage: BookStorage, positionChanged: Boolean) {
         val playerService = service
@@ -97,13 +98,17 @@ internal object ListeningRoom {
 
     suspend fun clearAudio(context: Context, id: String, afterClear: suspend () -> Unit = {}) {
         withContext(Dispatchers.Main.immediate + NonCancellable) {
-            check(clearingAudio.add(id))
+            check(!isClearingAudio(id))
+            clearingAudio.value += id
             try {
+                if (NarrationPreparation.enabled(context) && BookStorage(context).selectedBookId() == id) {
+                    NarrationPreparation.cancel(context)
+                }
                 service?.releaseCachedAudio(id)
                 Narrator.clear(context, id)
                 afterClear()
             } finally {
-                clearingAudio.remove(id)
+                clearingAudio.value -= id
             }
         }
     }
@@ -157,7 +162,25 @@ internal object Narrator {
         }
     }
 
-    suspend fun prepare(context: Context, bookId: String, passage: Passage, voice: NarrationVoice) = withContext(Dispatchers.IO) {
+    suspend fun prepare(context: Context, bookId: String, passage: Passage, voice: NarrationVoice): NarrationAudio =
+        checkNotNull(prepareAudio(context, bookId, passage, voice) { true })
+
+    suspend fun prepareAhead(
+        context: Context,
+        bookId: String,
+        passage: Passage,
+        voice: NarrationVoice,
+        checkSupply: (startingPassage: Boolean) -> Boolean,
+    ): NarrationAudio? = prepareAudio(context, bookId, passage, voice, checkSupply)
+
+    private suspend fun prepareAudio(
+        context: Context,
+        bookId: String,
+        passage: Passage,
+        voice: NarrationVoice,
+        checkSupply: (startingPassage: Boolean) -> Boolean,
+    ): NarrationAudio? = withContext(Dispatchers.IO) {
+        if (!checkSupply(true)) return@withContext null
         val spoken = forSynthesis(context, bookId, passage, voice)
         val folder = File(audioFolder(context), bookId)
         val encoding = NarrationEncoding.preferred(context)
@@ -167,8 +190,10 @@ internal object Narrator {
         val other = if (encoding == NarrationEncoding.AAC) wav else aac
         (preferred.find(spoken) ?: other.find(spoken))?.let { return@withContext it }
         lock.withLock {
+            if (!checkSupply(true)) return@withLock null
             (preferred.find(spoken) ?: other.find(spoken))?.let { return@withLock it }
             val audio = synthesize(context, spoken, voice)
+            if (!checkSupply(false)) return@withLock null
             if (encoding == NarrationEncoding.AAC) {
                 try {
                     return@withLock aac.getOrRender(spoken) { file ->
@@ -303,6 +328,8 @@ class NarrationService : MediaSessionService() {
     private var error: String? = null
     private var cuttingOver = false
     private var persisted: Pair<String, BookPosition>? = null
+    private var preparationTarget: Triple<String, Int, NarrationVoice>? = null
+    private var lastPreparationTopUp = 0L
     private var lastListeningRecorded = 0L
     private var lastProgressSync = 0L
     private lateinit var notifications: NarrationNotification
@@ -490,6 +517,7 @@ class NarrationService : MediaSessionService() {
         book = null
         resetPlayer(0, 0, finished = false)
         cuttingOver = false
+        ListeningRoom.playbackNeedsAudio.value = false
         updateProgressTimer()
         if (synthesisWakeLock.isHeld) synthesisWakeLock.release()
         notifications.close()
@@ -582,6 +610,7 @@ class NarrationService : MediaSessionService() {
         if (resume) requestPlayback()
         cuttingOver = false
         maintainQueue()
+        schedulePreparation(current, position)
     }
 
     private fun selectChapter(chapter: Int) {
@@ -635,6 +664,9 @@ class NarrationService : MediaSessionService() {
             save()
         } else {
             startAt(target, offset, autoplay)
+        }
+        if (autoplay && book?.id == storage.selectedBookId()) {
+            NarrationPreparation.schedule(this, replace = false)
         }
     }
 
@@ -738,9 +770,12 @@ class NarrationService : MediaSessionService() {
             error = "Could not generate narration. Tap play to retry."
             player.pause()
         }
+        val generating = generation?.isActive == true
+        val refill = needsAudio(REFILL_MS)
+        ListeningRoom.playbackNeedsAudio.value = refill || (generating && needsAudio(TARGET_BUFFER_MS))
         publish()
         updateProgressTimer()
-        if (generation?.isActive == true || !needsAudio(REFILL_MS)) return
+        if (generating || !refill) return
         generation = scope.launch(start = CoroutineStart.LAZY) {
             while (isActive && needsAudio(TARGET_BUFFER_MS)) {
                 val current = book ?: break
@@ -822,10 +857,32 @@ class NarrationService : MediaSessionService() {
             storage.save(current, position)
             persisted = entry
         }
+        schedulePreparation(current, position)
         val now = android.os.SystemClock.elapsedRealtime()
         if (sync || !player.isPlaying || now - lastProgressSync >= 60_000L) {
             storage.syncChanged(current.id)
             lastProgressSync = now
+        }
+    }
+
+    private fun schedulePreparation(current: Book, position: BookPosition) {
+        if (!NarrationPreparation.enabled(this) || position.finished ||
+            ListeningRoom.isClearingAudio(current.id) || storage.selectedBookId() != current.id
+        ) return
+
+        if (player.playWhenReady) {
+            preparationTarget = null
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (lastPreparationTopUp == 0L || now - lastPreparationTopUp >= PREPARATION_TOP_UP_MS) {
+                lastPreparationTopUp = now
+                NarrationPreparation.schedule(this, replace = false)
+            }
+        } else {
+            val target = Triple(current.id, current.timeline.index(position), voice)
+            if (target != preparationTarget) {
+                preparationTarget = target
+                NarrationPreparation.schedule(this, replace = false)
+            }
         }
     }
 
@@ -876,6 +933,7 @@ class NarrationService : MediaSessionService() {
         notifications.close()
         session.release()
         player.release()
+        ListeningRoom.playbackNeedsAudio.value = false
         ListeningRoom.playback.value = ListeningRoom.playback.value.copy(
             playing = false, playRequested = false, waiting = false,
         )
@@ -888,5 +946,6 @@ class NarrationService : MediaSessionService() {
         const val REFILL_MS = 45_000L
         const val TARGET_BUFFER_MS = 90_000L
         const val MAX_BUFFER_PASSAGES = 64
+        const val PREPARATION_TOP_UP_MS = 5 * 60_000L
     }
 }

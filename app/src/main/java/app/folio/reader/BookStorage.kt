@@ -46,13 +46,16 @@ internal class BookStorage(private val context: Context) {
     fun select(book: Book) {
         prefs.edit().putString("lastBook", book.id)
             .putLong("opened:${book.id}", System.currentTimeMillis()).apply()
+        NarrationPreparation.schedule(context)
         syncChanged(book.id)
     }
+
+    fun selectedBookId(): String? = prefs.getString("lastBook", null)
 
     suspend fun restore(): Book? {
         pruneAudio()
         return libraryChanges.withLock {
-            val id = prefs.getString("lastBook", null) ?: return@withLock null
+            val id = selectedBookId() ?: return@withLock null
             if (id != sampleBook.id && !hasEpub(id)) {
                 prefs.edit().remove("lastBook").apply()
                 return@withLock null
