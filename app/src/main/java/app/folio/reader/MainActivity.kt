@@ -333,6 +333,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun NarrationStorageDialog(close: () -> Unit) {
         var compressed by remember { mutableStateOf(NarrationEncoding.preferred(this) == NarrationEncoding.AAC) }
+        var allowAacOnBattery by remember { mutableStateOf(NarrationEncoding.allowAacOnBattery(this)) }
         var prepareWhileCharging by remember { mutableStateOf(NarrationPreparation.enabled(this)) }
         var ahead by remember { mutableStateOf(NarrationPreparation.ahead(this)) }
         FolioDialog(
@@ -346,12 +347,22 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 NarrationStorageOption(
-                    "Compress new narration on external power (AAC)",
-                    "Saves space when plugged in. New audio uses WAV on battery. Already saved audio is reused.",
+                    "Compress new narration (AAC)",
+                    "Saves space by compressing new audio. Already saved audio is reused.",
                     compressed,
                 ) {
                     compressed = it
                     NarrationEncoding.save(this@MainActivity, if (it) NarrationEncoding.AAC else NarrationEncoding.WAV)
+                }
+                if (compressed) {
+                    NarrationStorageOption(
+                        "Allow AAC encoding on battery",
+                        "When off, new narration is saved as WAV while unplugged.",
+                        allowAacOnBattery,
+                    ) {
+                        allowAacOnBattery = it
+                        NarrationEncoding.saveAllowAacOnBattery(this@MainActivity, it)
+                    }
                 }
                 NarrationStorageOption(
                     "Prepare narration on external power",

@@ -36,6 +36,13 @@ internal enum class NarrationEncoding(val extension: String) {
             Narrator.invalidateCacheReadout()
         }
 
+        fun allowAacOnBattery(context: Context): Boolean =
+            preferences(context).getBoolean("allowAacOnBattery", false)
+
+        fun saveAllowAacOnBattery(context: Context, allowed: Boolean) {
+            preferences(context).edit().putBoolean("allowAacOnBattery", allowed).apply()
+        }
+
         private fun preferences(context: Context) =
             context.getSharedPreferences("narration", Context.MODE_PRIVATE)
     }

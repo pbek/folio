@@ -274,15 +274,18 @@ internal object Narrator {
         audio: GeneratedAudio,
         canSave: () -> Boolean,
     ): NarrationAudio? {
-        if (NarrationEncoding.preferred(context) == NarrationEncoding.AAC && isOnExternalPower(context)) {
+        fun canEncodeOnCurrentPower() =
+            NarrationEncoding.allowAacOnBattery(context) || isOnExternalPower(context)
+
+        if (NarrationEncoding.preferred(context) == NarrationEncoding.AAC && canEncodeOnCurrentPower()) {
             try {
                 return aac.getOrRender(passage) { file ->
                     writeAac(file, audio.samples, audio.sampleRate, passage.pauseMs) {
-                        canSave() && isOnExternalPower(context)
+                        canSave() && canEncodeOnCurrentPower()
                     }
                 }
             } catch (_: AacEncodingInterrupted) {
-                // Playback can fall back to WAV when power is disconnected.
+                // Playback can fall back to WAV when AAC is no longer allowed on battery.
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

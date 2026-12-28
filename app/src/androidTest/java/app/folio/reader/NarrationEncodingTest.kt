@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NarrationEncodingTest {
-    @Test fun compressesOnlyOnExternalPowerAndReusesBothFormats() = runBlocking {
+    @Test fun respectsBatteryEncodingSettingAndReusesBothFormats() = runBlocking {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(target.packageName.endsWith(".screenshots"))
         val context = object : ContextWrapper(target) {
@@ -45,9 +45,11 @@ class NarrationEncodingTest {
         }
         val bookId = UUID.randomUUID().toString()
         val previous = NarrationEncoding.preferred(context)
+        val previouslyAllowedOnBattery = NarrationEncoding.allowAacOnBattery(context)
         try {
             val first = Passage("The lantern was still burning.", 250)
             NarrationEncoding.save(context, NarrationEncoding.AAC)
+            NarrationEncoding.saveAllowAacOnBattery(context, false)
             val compressed = Narrator.prepare(context, bookId, first, heartVoice)
             assertEquals("m4a", compressed.file.extension)
             val extractor = MediaExtractor()
@@ -86,11 +88,17 @@ class NarrationEncodingTest {
             context.plugged = BatteryManager.BATTERY_PLUGGED_AC
             assertEquals(wav, Narrator.prepare(context, bookId, second, heartVoice))
 
-            NarrationEncoding.save(context, NarrationEncoding.WAV)
+            context.plugged = 0
+            NarrationEncoding.saveAllowAacOnBattery(context, true)
             val third = Passage("The room was dark.", 0)
-            assertEquals("wav", Narrator.prepare(context, bookId, third, heartVoice).file.extension)
+            assertEquals("m4a", Narrator.prepare(context, bookId, third, heartVoice).file.extension)
+
+            NarrationEncoding.save(context, NarrationEncoding.WAV)
+            val fourth = Passage("She opened the curtains.", 0)
+            assertEquals("wav", Narrator.prepare(context, bookId, fourth, heartVoice).file.extension)
         } finally {
             NarrationEncoding.save(context, previous)
+            NarrationEncoding.saveAllowAacOnBattery(context, previouslyAllowedOnBattery)
             Narrator.clear(context, bookId)
         }
     }
