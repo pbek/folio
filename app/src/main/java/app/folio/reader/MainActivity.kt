@@ -354,8 +354,8 @@ class MainActivity : ComponentActivity() {
                     NarrationEncoding.save(this@MainActivity, if (it) NarrationEncoding.AAC else NarrationEncoding.WAV)
                 }
                 NarrationStorageOption(
-                    "Prepare narration while charging",
-                    "Prepares your current book when the battery is gaining charge or stays full. Playback takes priority.",
+                    "Prepare narration on external power",
+                    "Prepares your current book on wired or wireless power, even at a battery charge limit. Playback takes priority.",
                     prepareWhileCharging,
                 ) {
                     prepareWhileCharging = it

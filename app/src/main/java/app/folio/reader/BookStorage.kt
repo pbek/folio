@@ -52,8 +52,8 @@ internal class BookStorage(private val context: Context) {
 
     fun selectedBookId(): String? = prefs.getString("lastBook", null)
 
-    suspend fun restore(): Book? {
-        pruneAudio()
+    suspend fun restore(pruneCachedAudio: Boolean = true): Book? {
+        if (pruneCachedAudio) pruneAudio()
         return libraryChanges.withLock {
             val id = selectedBookId() ?: return@withLock null
             if (id != sampleBook.id && !hasEpub(id)) {
