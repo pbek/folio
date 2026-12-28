@@ -16,7 +16,8 @@ runs:
         skipPush: true
     - name: Install devenv
       shell: bash
-      run: nix profile add nixpkgs#devenv
+      # Use devenv's pinned dependencies instead of the runner's moving Nixpkgs channel.
+      run: nix profile add --accept-flake-config github:cachix/devenv/v2.4.0#devenv
     - uses: gradle/actions/setup-gradle@v6.5.0
       with:
         cache-read-only: ${{ github.event_name == 'pull_request' }}
