@@ -1,8 +1,14 @@
 package app.folio.reader
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.BatteryManager
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,9 +27,22 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NarrationEncodingTest {
-    @Test fun preparesAacAndReusesAudioAfterChangingFormat() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assumeTrue(context.packageName.endsWith(".screenshots"))
+    @Test fun compressesOnlyOnExternalPowerAndReusesBothFormats() = runBlocking {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(target.packageName.endsWith(".screenshots"))
+        val context = object : ContextWrapper(target) {
+            var plugged = BatteryManager.BATTERY_PLUGGED_WIRELESS
+
+            override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter): Intent? {
+                if (receiver != null || !filter.hasAction(Intent.ACTION_BATTERY_CHANGED)) {
+                    return super.registerReceiver(receiver, filter)
+                }
+                return Intent(Intent.ACTION_BATTERY_CHANGED)
+                    .putExtra(BatteryManager.EXTRA_PLUGGED, plugged)
+                    .putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_NOT_CHARGING)
+                    .putExtra(BatteryManager.EXTRA_LEVEL, 80)
+            }
+        }
         val bookId = UUID.randomUUID().toString()
         val previous = NarrationEncoding.preferred(context)
         try {
@@ -59,13 +78,17 @@ class NarrationEncodingTest {
                 }
             }
 
-            NarrationEncoding.save(context, NarrationEncoding.WAV)
+            context.plugged = 0
             assertEquals(compressed, Narrator.prepare(context, bookId, first, heartVoice))
             val second = Passage("Nobody was in the room.", 0)
             val wav = Narrator.prepare(context, bookId, second, heartVoice)
             assertEquals("wav", wav.file.extension)
-            NarrationEncoding.save(context, NarrationEncoding.AAC)
+            context.plugged = BatteryManager.BATTERY_PLUGGED_AC
             assertEquals(wav, Narrator.prepare(context, bookId, second, heartVoice))
+
+            NarrationEncoding.save(context, NarrationEncoding.WAV)
+            val third = Passage("The room was dark.", 0)
+            assertEquals("wav", Narrator.prepare(context, bookId, third, heartVoice).file.extension)
         } finally {
             NarrationEncoding.save(context, previous)
             Narrator.clear(context, bookId)

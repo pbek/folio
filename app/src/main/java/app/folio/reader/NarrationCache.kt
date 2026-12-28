@@ -41,7 +41,7 @@ internal enum class NarrationEncoding(val extension: String) {
     }
 }
 
-internal class NarrationCacheFormats(folder: File, voice: NarrationVoice, val encoding: NarrationEncoding) {
+internal class NarrationCacheFormats(folder: File, voice: NarrationVoice, encoding: NarrationEncoding) {
     val wav = NarrationCache(folder, voice)
     val aac = NarrationCache(folder, voice, NarrationEncoding.AAC)
     private val preferred = if (encoding == NarrationEncoding.AAC) aac else wav

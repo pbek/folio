@@ -252,7 +252,11 @@ internal object Narrator {
             try {
                 val audio = synthesize(context, spoken, voice)
                 if (!checkSupply(false)) return@withLock null
-                val saved = cache.write(spoken, audio)
+                val workContext = currentCoroutineContext()
+                val saved = cache.write(context, spoken, audio) {
+                    workContext.ensureActive()
+                    checkSupply(false)
+                } ?: return@withLock null
                 cacheRevision.update { it.copy(writes = it.writes + 1) }
                 saved
             } finally {
@@ -264,18 +268,28 @@ internal object Narrator {
     private fun caches(context: Context, bookId: String, voice: NarrationVoice) =
         NarrationCacheFormats(File(audioFolder(context), bookId), voice, NarrationEncoding.preferred(context))
 
-    private fun NarrationCacheFormats.write(passage: Passage, audio: GeneratedAudio): NarrationAudio {
-        if (encoding == NarrationEncoding.AAC) {
+    private fun NarrationCacheFormats.write(
+        context: Context,
+        passage: Passage,
+        audio: GeneratedAudio,
+        canSave: () -> Boolean,
+    ): NarrationAudio? {
+        if (NarrationEncoding.preferred(context) == NarrationEncoding.AAC && isOnExternalPower(context)) {
             try {
                 return aac.getOrRender(passage) { file ->
-                    writeAac(file, audio.samples, audio.sampleRate, passage.pauseMs)
+                    writeAac(file, audio.samples, audio.sampleRate, passage.pauseMs) {
+                        canSave() && isOnExternalPower(context)
+                    }
                 }
+            } catch (_: AacEncodingInterrupted) {
+                // Playback can fall back to WAV when power is disconnected.
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 android.util.Log.w("Folio", "Could not cache AAC narration; using WAV", failure)
             }
         }
+        if (!canSave()) return null
         return wav.getOrRender(passage) { file ->
             writeWav(file, audio.samples, audio.sampleRate, passage.pauseMs)
         }

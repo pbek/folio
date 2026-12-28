@@ -346,8 +346,8 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 NarrationStorageOption(
-                    "Compress new narration (AAC)",
-                    "Uses less storage but takes longer to save. Already saved audio is reused.",
+                    "Compress new narration on external power (AAC)",
+                    "Saves space when plugged in. New audio uses WAV on battery. Already saved audio is reused.",
                     compressed,
                 ) {
                     compressed = it

@@ -4,7 +4,7 @@
 
 - See how much narration is cached ahead and when Folio is preparing more, beside the passage details. The narrator and playback speed controls have matching heights.
 - Turn on **Prepare narration on external power** under **Narration storage** to cache 30 minutes, 1 hour, or 2 hours ahead in your current book. Preparation works on wired and wireless power, including when Android pauses charging at a battery limit, and gives playback priority.
-- Turn on **Compress new narration (AAC)** under **Narration storage** in the app menu to save space. WAV remains the default, and Folio reuses audio it has already saved.
+- Turn on **Compress new narration on external power (AAC)** separately to save space. New narration is saved as WAV on battery, and Folio reuses audio it has already saved in either format.
 - Restore right-to-left ebook margins after leaving full screen, including after rotating the device ([F-Droid merge request comment](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/63107#note_4567080198)).
 - Turn on **Show finished books** in **Continue reading** to browse and reopen completed Calibre-Web books.
 - Mark a book unfinished from its library menu without losing your place. The change syncs to Calibre-Web, including its native Read flag if enabled.

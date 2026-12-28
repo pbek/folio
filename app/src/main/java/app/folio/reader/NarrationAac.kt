@@ -12,8 +12,12 @@ import java.nio.ByteOrder
 private const val AAC_BIT_RATE = 48_000
 private const val CODEC_POLL_US = 1_000L
 private const val CODEC_STALL_MS = 5_000L
+private const val POWER_CHECK_MS = 250L
 
-internal fun writeAac(file: File, samples: FloatArray, rate: Int, pauseMs: Int) {
+internal class AacEncodingInterrupted : IOException()
+
+internal fun writeAac(file: File, samples: FloatArray, rate: Int, pauseMs: Int, canEncode: () -> Boolean) {
+    if (!canEncode()) throw AacEncodingInterrupted()
     val sampleCount = samples.size + rate * pauseMs / 1_000
     require(sampleCount > 0)
     val mime = MediaFormat.MIMETYPE_AUDIO_AAC
@@ -27,7 +31,8 @@ internal fun writeAac(file: File, samples: FloatArray, rate: Int, pauseMs: Int) 
         encoder.start()
         val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         try {
-            encodePassage(encoder, muxer, samples, sampleCount, rate)
+            encodePassage(encoder, muxer, samples, sampleCount, rate, canEncode)
+            if (!canEncode()) throw AacEncodingInterrupted()
             muxer.stop()
         } finally {
             muxer.release()
@@ -43,12 +48,20 @@ private fun encodePassage(
     samples: FloatArray,
     sampleCount: Int,
     rate: Int,
+    canEncode: () -> Boolean,
 ) {
     val info = MediaCodec.BufferInfo()
     var position = 0
     var track = -1
     var lastProgress = SystemClock.elapsedRealtime()
-    while (SystemClock.elapsedRealtime() - lastProgress < CODEC_STALL_MS) {
+    var lastPowerCheck = lastProgress
+    while (true) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastProgress >= CODEC_STALL_MS) break
+        if (now - lastPowerCheck >= POWER_CHECK_MS) {
+            if (!canEncode()) throw AacEncodingInterrupted()
+            lastPowerCheck = now
+        }
         if (position < sampleCount) {
             val index = encoder.dequeueInputBuffer(0)
             if (index >= 0) {
